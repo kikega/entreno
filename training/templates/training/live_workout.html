@@ -71,7 +71,7 @@
                     </div>
                 </div>
                 {% if planned.exercise.video_url %}
-                <a href="{{ planned.exercise.video_url }}" target="_blank" class="p-2 rounded-xl bg-blue-50 text-blue-600 text-xs font-bold hover:bg-blue-100 transition">
+                <a href="{{ planned.exercise.video_url }}" target="_blank" rel="noopener noreferrer" data-video-modal data-video-title="{{ planned.exercise.name }}" class="p-2 rounded-xl bg-blue-50 text-blue-600 text-xs font-bold hover:bg-blue-100 transition">
                     🎬 Video
                 </a>
                 {% endif %}

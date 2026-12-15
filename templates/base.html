@@ -454,6 +454,54 @@
     </div>
 </dialog>
 
+<!-- ===== Diálogo nativo de reproducción de vídeo de YouTube ===== -->
+<dialog id="videoPlayerDialog" closedby="any" aria-labelledby="videoPlayerDialogTitle" class="w-full max-w-4xl rounded-2xl shadow-2xl">
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100dvh-2.5rem)]">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8 5v14l11-7z"></path>
+                    </svg>
+                </span>
+                <h2 id="videoPlayerDialogTitle" class="font-headline font-bold text-base sm:text-lg text-slate-900 truncate">
+                    Vídeo demostrativo
+                </h2>
+            </div>
+            <button type="button" commandfor="videoPlayerDialog" command="close" autofocus aria-label="Cerrar vídeo"
+                    class="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+
+        <div class="bg-slate-950 flex items-center justify-center">
+            <div id="videoPlayerFrameWrap" class="video-player-stage"></div>
+        </div>
+
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
+            <a id="videoPlayerExternalLink"
+               href="#"
+               target="_blank"
+               rel="noopener noreferrer"
+               title="Abrir este vídeo en una nueva pestaña en YouTube"
+               class="inline-flex items-center justify-center sm:justify-start gap-2 min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">
+                <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                </svg>
+                <span>Ver en YouTube</span>
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                </svg>
+            </a>
+            <form method="dialog" class="m-0 flex justify-end">
+                <button type="submit" value="close" class="btn-secondary w-full sm:w-auto px-5 py-2 text-xs sm:text-sm rounded-xl min-h-[40px]">
+                    Cerrar
+                </button>
+            </form>
+        </div>
+    </div>
+</dialog>
+
 <script type="module">
     if (!('commandForElement' in HTMLButtonElement.prototype)) {
         import('https://esm.run/invokers-polyfill').catch(function() {
@@ -601,6 +649,8 @@
         }
     })();
 </script>
+
+<script defer src="{% static 'js/video_modal.js' %}"></script>
 
 {% block extra_scripts %}{% endblock %}
 </body>

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, date
 
 from django.db.models import Q, Count, Max
 from django.utils import timezone
+from django.utils.html import escape
 
 from users.models import AthleteProfile, AthleteProgressLog
 from users.forms import AthleteProgressLogForm, AthleteProfileForm
@@ -2219,7 +2220,8 @@ def exercise_xlookup_meta_view(request):
         regressions_parts.append(f'<span class="am-xlookup-pill">🅱️ Opción B (Cambio vector): {exercise.regression_option_b.name}</span>')
 
     video_html = (
-        f'<a href="{exercise.video_url}" target="_blank" rel="noopener noreferrer" class="am-xlookup-link">'
+        f'<a href="{escape(exercise.video_url)}" target="_blank" rel="noopener noreferrer" '
+        f'data-video-modal data-video-title="{escape(exercise.name)}" class="am-xlookup-link">'
         f'▶ Vídeo Demo</a>'
         if exercise.video_url
         else ''

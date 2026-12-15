@@ -76,6 +76,8 @@
                 <a href="{{ item.active_video_url }}"
                    target="_blank"
                    rel="noopener noreferrer"
+                   data-video-modal
+                   data-video-title="{% if item.active_exercise %}{{ item.active_exercise.name }}{% else %}{{ planned.exercise.name }}{% endif %}"
                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition shadow-sm"
                    title="Abrir vídeo demostrativo del ejercicio activo">
                     <span>▶ Vídeo</span>

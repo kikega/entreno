@@ -630,6 +630,26 @@ dialog::backdrop {
     backdrop-filter: blur(4px);
 }
 
+/* ===== Reproductor modal de vídeos de YouTube ===== */
+.video-player-stage {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: min(70dvh, 540px);
+    background-color: #020617;
+}
+
+.video-player-stage.is-shorts {
+    aspect-ratio: 9 / 16;
+    width: auto;
+    height: min(68dvh, 620px);
+    max-width: 100%;
+    margin-inline: auto;
+}
+
+#videoPlayerDialog.is-shorts {
+    max-width: 28rem;
+}
+
 /* ===== Popovers contextuales (menús secundarios de entrenador) ===== */
 [popover]:is(:popover-open, .\:popover-open) {
     display: block;

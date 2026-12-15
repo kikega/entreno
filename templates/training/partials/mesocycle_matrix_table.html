@@ -134,11 +134,11 @@
                                     <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">Descanso {{ row.rest }}</span>
                                 {% endif %}
                                 {% if row.active_video_url %}
-                                    <a href="{{ row.active_video_url }}" target="_blank" rel="noopener noreferrer" class="text-primary font-semibold hover:underline inline-flex items-center gap-0.5">
+                                    <a href="{{ row.active_video_url }}" target="_blank" rel="noopener noreferrer" data-video-modal data-video-title="{% if row.active_exercise %}{{ row.active_exercise.name }}{% else %}{{ row.exercise.name }}{% endif %}" class="text-primary font-semibold hover:underline inline-flex items-center gap-0.5">
                                         ▶ Vídeo ↗
                                     </a>
                                 {% elif row.exercise.video_url %}
-                                    <a href="{{ row.exercise.video_url }}" target="_blank" rel="noopener noreferrer" class="text-primary font-semibold hover:underline inline-flex items-center gap-0.5">
+                                    <a href="{{ row.exercise.video_url }}" target="_blank" rel="noopener noreferrer" data-video-modal data-video-title="{{ row.exercise.name }}" class="text-primary font-semibold hover:underline inline-flex items-center gap-0.5">
                                         ▶ Vídeo ↗
                                     </a>
                                 {% endif %}
@@ -284,7 +284,7 @@
                                             {% else %}
                                                 Activa: {{ cell.active_exercise.name }}
                                                 {% if cell.active_video_url %}
-                                                    · <a href="{{ cell.active_video_url }}" target="_blank" rel="noopener noreferrer" class="underline">Vídeo ↗</a>
+                                                    · <a href="{{ cell.active_video_url }}" target="_blank" rel="noopener noreferrer" data-video-modal data-video-title="{{ cell.active_exercise.name }}" class="underline">Vídeo ↗</a>
                                                 {% endif %}
                                             {% endif %}
                                         </div>

@@ -50,7 +50,7 @@
             <div class="text-xs text-slate-500 font-medium mt-0.5">Tempo: {{ exercise.tempo }}</div>
         {% endif %}
         {% if exercise.exercise.video_url %}
-            <a href="{{ exercise.exercise.video_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center text-xs text-primary font-semibold hover:underline gap-1 mt-1">
+            <a href="{{ exercise.exercise.video_url }}" target="_blank" rel="noopener noreferrer" data-video-modal data-video-title="{{ exercise.exercise.name }}" class="inline-flex items-center text-xs text-primary font-semibold hover:underline gap-1 mt-1">
                 Ver video
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
             </a>
