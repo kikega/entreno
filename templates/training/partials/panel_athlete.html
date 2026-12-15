@@ -170,34 +170,314 @@
         </div>
     </dl>
 
-    <!-- Gráfico de Evolución Física -->
-    <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6 lg:p-7">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+    <!-- Análisis Estadístico de Bioimpedancia: Forma Física y Salud -->
+    <section aria-labelledby="bioimpedance-analytics-heading" class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6 lg:p-7 space-y-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div class="min-w-0">
-                <h3 class="text-base sm:text-lg font-headline font-bold text-slate-800">Evolución y Rendimiento Físico</h3>
-                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Comparativa de tu composición corporal histórica frente a la duración de los entrenos realizados.</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-headline font-bold uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-200">
+                        Bioimpedancia Clínica y Deportiva
+                    </span>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 tabular-nums">
+                        {{ bioimpedance.recorded_params_count }}/5 parámetros ({{ bioimpedance.data_completeness_pct }}%)
+                    </span>
+                </div>
+                <h3 id="bioimpedance-analytics-heading" class="text-base sm:text-lg font-headline font-extrabold text-slate-900 mt-1.5">
+                    Análisis Estadístico de Forma Física y Salud
+                </h3>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Evaluación integrada de grasa corporal, masa magra (FFMI), agua corporal, esqueleto (kg) y nivel de grasa visceral.
+                </p>
             </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 shrink-0">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span class="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></span>
-                    <span>Peso (kg)</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#ea580c] shrink-0"></span>
-                    <span>Grasa (%)</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span class="w-2.5 h-2.5 rounded-full bg-accent shrink-0"></span>
-                    <span>Magra (%)</span>
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
-                    <span class="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-400 shrink-0"></span>
-                    <span>Duración (min)</span>
-                </span>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                {% if bioimpedance.logs_count > 0 %}
+                    <a href="{% url 'training:export_bioimpedance_csv' profile.id %}" class="btn-secondary min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs">
+                        <svg aria-hidden="true" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        <span>Exportar CSV</span>
+                    </a>
+                {% endif %}
+                <a href="{% url 'training:my_am_visual_dashboard' %}" class="btn-secondary min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs">
+                    <span>Dashboard Visual</span>
+                </a>
             </div>
         </div>
-        <div class="h-72 sm:h-80 lg:h-96 w-full relative">
-            <canvas id="evolutionChart" aria-label="Gráfico de evolución física" role="img"></canvas>
+
+        <!-- 3 Índices Compuestos (0-100) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">
+            <div class="p-4 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-slate-50 to-white space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Índice Global BIA</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold
+                        {% if bioimpedance.overall_color == 'emerald' %}bg-emerald-100 text-emerald-800
+                        {% elif bioimpedance.overall_color == 'sky' %}bg-sky-100 text-sky-800
+                        {% elif bioimpedance.overall_color == 'amber' %}bg-amber-100 text-amber-800
+                        {% elif bioimpedance.overall_color == 'rose' %}bg-rose-100 text-rose-800
+                        {% else %}bg-slate-100 text-slate-600{% endif %}">
+                        {{ bioimpedance.overall_label }}
+                    </span>
+                </div>
+                <p class="text-2xl sm:text-3xl font-headline font-extrabold text-slate-900">
+                    {% if bioimpedance.overall_score is not None %}{{ bioimpedance.overall_score }}<span class="text-sm font-bold text-slate-400"> / 100</span>{% else %}--{% endif %}
+                </p>
+                <div class="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden" role="progressbar" aria-valuenow="{{ bioimpedance.overall_score|default:0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="Índice Global de Bioimpedancia">
+                    <div class="h-full rounded-full {% if bioimpedance.overall_color == 'emerald' %}bg-emerald-500{% elif bioimpedance.overall_color == 'sky' %}bg-sky-500{% elif bioimpedance.overall_color == 'amber' %}bg-amber-500{% elif bioimpedance.overall_color == 'rose' %}bg-rose-500{% else %}bg-slate-400{% endif %}" style="width: {{ bioimpedance.overall_score|default:0 }}%"></div>
+                </div>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-emerald-50/40 to-white space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Salud Metabólica y Ósea</span>
+                    <span class="text-[11px] font-semibold text-slate-500">Visceral · Agua · Ósea</span>
+                </div>
+                <p class="text-2xl sm:text-3xl font-headline font-extrabold text-emerald-700">
+                    {% if bioimpedance.health_score is not None %}{{ bioimpedance.health_score }}<span class="text-sm font-bold text-slate-400"> / 100</span>{% else %}--{% endif %}
+                </p>
+                <div class="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden" role="progressbar" aria-valuenow="{{ bioimpedance.health_score|default:0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="Índice de Salud Metabólica y Ósea">
+                    <div class="h-full rounded-full bg-emerald-500" style="width: {{ bioimpedance.health_score|default:0 }}%"></div>
+                </div>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-slate-200/80 bg-gradient-to-br from-sky-50/50 to-white space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Forma Física Atlética</span>
+                    <span class="text-[11px] font-semibold text-slate-500">Magra · Grasa · H2O</span>
+                </div>
+                <p class="text-2xl sm:text-3xl font-headline font-extrabold text-sky-700">
+                    {% if bioimpedance.fitness_score is not None %}{{ bioimpedance.fitness_score }}<span class="text-sm font-bold text-slate-400"> / 100</span>{% else %}--{% endif %}
+                </p>
+                <div class="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden" role="progressbar" aria-valuenow="{{ bioimpedance.fitness_score|default:0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="Índice de Forma Física Atlética">
+                    <div class="h-full rounded-full bg-sky-500" style="width: {{ bioimpedance.fitness_score|default:0 }}%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5 Tarjetas Clínicas de Bioimpedancia -->
+        <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 tabular-nums">
+            {% for key, card in bioimpedance.status_cards.items %}
+                <div class="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col justify-between gap-2">
+                    <div class="flex items-start justify-between gap-1.5">
+                        <dt class="text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider leading-tight">{{ card.label }}</dt>
+                        {% if card.delta is not None %}
+                            <span class="text-[11px] font-bold px-1.5 py-0.5 rounded
+                                {% if card.delta_direction == 'mejorando' %}bg-emerald-100 text-emerald-800
+                                {% elif card.delta_direction == 'empeorando' %}bg-rose-100 text-rose-800
+                                {% else %}bg-slate-200/80 text-slate-600{% endif %}">
+                                {% if card.delta > 0 %}+{% endif %}{{ card.delta }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    <dd class="text-xl sm:text-2xl font-headline font-extrabold text-slate-900">
+                        {% if card.value is not None %}
+                            {{ card.value }}<span class="text-xs font-bold text-slate-400 ml-0.5">{{ card.unit }}</span>
+                        {% else %}
+                            <span class="text-slate-300">--</span>
+                        {% endif %}
+                    </dd>
+                    <dd class="text-[11px] text-slate-500 leading-snug">{{ card.secondary_text }}</dd>
+                    <dd class="pt-2 border-t border-slate-200/70 space-y-1">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold
+                            {% if card.color == 'emerald' %}bg-emerald-100 text-emerald-800
+                            {% elif card.color == 'sky' %}bg-sky-100 text-sky-800
+                            {% elif card.color == 'amber' %}bg-amber-100 text-amber-800
+                            {% elif card.color == 'rose' %}bg-rose-100 text-rose-800
+                            {% else %}bg-slate-200/70 text-slate-600{% endif %}">
+                            <span aria-hidden="true">{% if card.color == 'emerald' %}✓{% elif card.color == 'sky' %}●{% elif card.color == 'amber' %}⚠{% elif card.color == 'rose' %}!{% else %}·{% endif %}</span>
+                            <span>{{ card.status_label }}</span>
+                        </span>
+                        <p class="text-[10px] text-slate-400">Ref: {{ card.reference_range }}</p>
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+
+        <!-- Tira de Índices Clínicos Derivados -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-1 tabular-nums">
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">IMC</span>
+                <span class="text-sm font-headline font-extrabold text-slate-800">{% if bioimpedance.snapshot.bmi %}{{ bioimpedance.snapshot.bmi }}{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">{{ bioimpedance.snapshot.bmi_label }}</span>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">FFMI (Magra)</span>
+                <span class="text-sm font-headline font-extrabold text-sky-700">{% if bioimpedance.snapshot.ffmi %}{{ bioimpedance.snapshot.ffmi }}{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">{{ bioimpedance.snapshot.ffmi_label }}</span>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">Hidratación FFM</span>
+                <span class="text-sm font-headline font-extrabold text-cyan-700">{% if bioimpedance.snapshot.lean_hydration_ratio %}{{ bioimpedance.snapshot.lean_hydration_ratio }}%{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">Ref: 68% – 76%</span>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">Ratio Músc./Grasa</span>
+                <span class="text-sm font-headline font-extrabold text-slate-800">{% if bioimpedance.snapshot.muscle_to_fat_ratio %}{{ bioimpedance.snapshot.muscle_to_fat_ratio }}×{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">Calidad tisular</span>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">Ratio Músc./Hueso</span>
+                <span class="text-sm font-headline font-extrabold text-indigo-700">{% if bioimpedance.snapshot.muscle_to_bone_ratio %}{{ bioimpedance.snapshot.muscle_to_bone_ratio }}×{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">Soporte estructural</span>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-headline font-bold text-slate-400 uppercase">Fuerza / kg Magra</span>
+                <span class="text-sm font-headline font-extrabold text-emerald-700">{% if bioimpedance.snapshot.relative_strength_per_lean_kg %}{{ bioimpedance.snapshot.relative_strength_per_lean_kg }}×{% else %}--{% endif %}</span>
+                <span class="block text-[10px] text-slate-500 truncate">Mejor 1RM / kg magra</span>
+            </div>
+        </div>
+
+        <!-- Alertas e Insights Automáticos -->
+        {% if bioimpedance.alerts %}
+            <div class="space-y-2" role="region" aria-label="Alertas e insights de bioimpedancia">
+                {% for alert in bioimpedance.alerts %}
+                    <div class="p-3.5 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5
+                        {% if alert.level == 'rose' %}bg-rose-50 border-rose-200 text-rose-900
+                        {% elif alert.level == 'amber' %}bg-amber-50 border-amber-200 text-amber-900
+                        {% elif alert.level == 'emerald' %}bg-emerald-50 border-emerald-200 text-emerald-900
+                        {% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
+                        <span aria-hidden="true" class="font-bold shrink-0 mt-0.5">{% if alert.level == 'rose' %}🛑{% elif alert.level == 'amber' %}⚠️{% elif alert.level == 'emerald' %}✅{% else %}💧{% endif %}</span>
+                        <div class="min-w-0">
+                            <p class="font-headline font-bold">{{ alert.title }}</p>
+                            <p class="mt-0.5 opacity-90">{{ alert.message }}</p>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <!-- Resumen Estadístico Longitudinal (Media, Mín-Máx, σ y Tendencia/semana) -->
+        {% if bioimpedance.logs_count >= 2 %}
+            <details class="rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden">
+                <summary class="px-4 py-3 text-xs font-headline font-bold text-slate-700 uppercase tracking-wider cursor-pointer hover:bg-slate-100/70 transition flex items-center justify-between">
+                    <span>Estadísticas Longitudinales ({{ bioimpedance.logs_count }} mediciones · Media, σ y Tendencia Semanal)</span>
+                    <span class="text-primary font-semibold normal-case">Ver detalle</span>
+                </summary>
+                <div class="overflow-x-auto border-t border-slate-200 bg-white">
+                    <table class="min-w-full divide-y divide-slate-100 text-xs tabular-nums">
+                        <thead class="bg-slate-50 text-slate-500 uppercase font-headline font-bold">
+                            <tr>
+                                <th scope="col" class="px-4 py-2.5 text-left">Parámetro</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Media</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Mín – Máx</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Desv. Est. (σ)</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Cambio Total</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Tendencia / sem</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Peso (kg)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.weight.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.weight.min is not None %}{{ bioimpedance.trends.weight.min }} – {{ bioimpedance.trends.weight.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.weight.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.weight.delta_total is not None %}{% if bioimpedance.trends.weight.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.weight.delta_total }} kg{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.weight.slope_per_week is not None %}{% if bioimpedance.trends.weight.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.weight.slope_per_week }} kg/sem{% else %}--{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Grasa Corporal (%)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.fat_percentage.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.fat_percentage.min is not None %}{{ bioimpedance.trends.fat_percentage.min }} – {{ bioimpedance.trends.fat_percentage.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.fat_percentage.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.fat_percentage.delta_total is not None %}{% if bioimpedance.trends.fat_percentage.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.fat_percentage.delta_total }}%{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.fat_percentage.slope_per_week is not None %}{% if bioimpedance.trends.fat_percentage.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.fat_percentage.slope_per_week }}%/sem{% else %}--{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Masa Magra (%)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.lean_mass_percentage.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.lean_mass_percentage.min is not None %}{{ bioimpedance.trends.lean_mass_percentage.min }} – {{ bioimpedance.trends.lean_mass_percentage.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.lean_mass_percentage.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.lean_mass_percentage.delta_total is not None %}{% if bioimpedance.trends.lean_mass_percentage.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.lean_mass_percentage.delta_total }}%{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.lean_mass_percentage.slope_per_week is not None %}{% if bioimpedance.trends.lean_mass_percentage.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.lean_mass_percentage.slope_per_week }}%/sem{% else %}--{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Agua Corporal (%)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.water_percentage.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.water_percentage.min is not None %}{{ bioimpedance.trends.water_percentage.min }} – {{ bioimpedance.trends.water_percentage.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.water_percentage.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.water_percentage.delta_total is not None %}{% if bioimpedance.trends.water_percentage.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.water_percentage.delta_total }}%{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.water_percentage.slope_per_week is not None %}{% if bioimpedance.trends.water_percentage.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.water_percentage.slope_per_week }}%/sem{% else %}--{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Masa Ósea / Esqueleto (kg)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.bone_mass_kg.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.bone_mass_kg.min is not None %}{{ bioimpedance.trends.bone_mass_kg.min }} – {{ bioimpedance.trends.bone_mass_kg.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.bone_mass_kg.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.bone_mass_kg.delta_total is not None %}{% if bioimpedance.trends.bone_mass_kg.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.bone_mass_kg.delta_total }} kg{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.bone_mass_kg.slope_per_week is not None %}{% if bioimpedance.trends.bone_mass_kg.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.bone_mass_kg.slope_per_week }} kg/sem{% else %}--{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <th scope="row" class="px-4 py-2.5 text-left font-semibold text-slate-800">Grasa Visceral (nivel)</th>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.visceral_fat_level.mean|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.visceral_fat_level.min is not None %}{{ bioimpedance.trends.visceral_fat_level.min }} – {{ bioimpedance.trends.visceral_fat_level.max }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{{ bioimpedance.trends.visceral_fat_level.std_dev|default:"--" }}</td>
+                                <td class="px-4 py-2.5 text-right font-semibold">{% if bioimpedance.trends.visceral_fat_level.delta_total is not None %}{% if bioimpedance.trends.visceral_fat_level.delta_total > 0 %}+{% endif %}{{ bioimpedance.trends.visceral_fat_level.delta_total }}{% else %}--{% endif %}</td>
+                                <td class="px-4 py-2.5 text-right">{% if bioimpedance.trends.visceral_fat_level.slope_per_week is not None %}{% if bioimpedance.trends.visceral_fat_level.slope_per_week > 0 %}+{% endif %}{{ bioimpedance.trends.visceral_fat_level.slope_per_week }}/sem{% else %}--{% endif %}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        {% endif %}
+    </section>
+
+    <!-- Gráficos de Evolución Física y Salud BIA -->
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6">
+            <div class="flex flex-col gap-3 mb-4">
+                <div class="min-w-0">
+                    <h3 class="text-base sm:text-lg font-headline font-bold text-slate-800">Evolución y Rendimiento Físico</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Peso, grasa, masa magra y agua corporal frente a la duración de entrenos.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                        <span class="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></span>
+                        <span>Peso (kg)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#ea580c] shrink-0"></span>
+                        <span>Grasa (%)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                        <span class="w-2.5 h-2.5 rounded-full bg-accent shrink-0"></span>
+                        <span>Magra (%)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0"></span>
+                        <span>Agua (%)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                        <span class="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-400 shrink-0"></span>
+                        <span>Duración (min)</span>
+                    </span>
+                </div>
+            </div>
+            <div class="h-72 sm:h-80 w-full relative">
+                <canvas id="evolutionChart" aria-label="Gráfico de evolución física" role="img"></canvas>
+            </div>
+        </div>
+
+        <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6">
+            <div class="flex flex-col gap-3 mb-4">
+                <div class="min-w-0">
+                    <h3 class="text-base sm:text-lg font-headline font-bold text-slate-800">Salud Estructural y Metabólica (BIA)</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Evolución de hidratación (% agua), esqueleto (kg) y nivel de grasa visceral en ejes independientes.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50/70 border border-cyan-200/80 text-cyan-800">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0"></span>
+                        <span>Agua (50–65%)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50/70 border border-indigo-200/80 text-indigo-800">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
+                        <span>Esqueleto (kg)</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50/70 border border-rose-200/80 text-rose-800">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-600 shrink-0"></span>
+                        <span>Visceral (1–9 óptimo)</span>
+                    </span>
+                </div>
+            </div>
+            <div class="h-72 sm:h-80 w-full relative">
+                <canvas id="bioimpedanceHealthChart" aria-label="Gráfico de agua corporal, masa ósea y grasa visceral" role="img"></canvas>
+            </div>
         </div>
     </div>
 
@@ -283,35 +563,66 @@
             <!-- Bloque de Historial de Mediciones Físicas -->
             <div class="bg-white shadow-sm rounded-2xl border border-slate-200 overflow-hidden">
                 <div class="px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2">
-                    <h3 class="text-base sm:text-lg font-headline font-bold text-slate-800">Historial de Mediciones</h3>
-                    <span class="text-xs font-medium text-slate-400">Últimos registros</span>
+                    <h3 class="text-base sm:text-lg font-headline font-bold text-slate-800">Historial de Bioimpedancia</h3>
+                    <span class="text-xs font-medium text-slate-400">Últimos 10 registros</span>
                 </div>
                 {% if recent_logs %}
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-100 text-sm">
-                            <thead class="bg-slate-50/80">
+                    <div tabindex="0" role="region" aria-labelledby="bio-history-caption" class="bio-table-wrapper">
+                        <table class="bio-history-table divide-y divide-slate-100 text-sm">
+                            <caption id="bio-history-caption" class="sr-only">Historial de mediciones de bioimpedancia corporal</caption>
+                            <thead class="bg-slate-50/90">
                                 <tr>
-                                    <th scope="col" class="px-5 py-3 text-left text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Fecha</th>
-                                    <th scope="col" class="px-5 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Peso</th>
-                                    <th scope="col" class="px-5 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Grasa Corporal</th>
-                                    <th scope="col" class="px-5 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Masa Magra</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Fecha</th>
+                                    <th scope="col" class="px-3 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Peso</th>
+                                    <th scope="col" class="px-3 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Grasa</th>
+                                    <th scope="col" class="px-3 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Magra</th>
+                                    <th scope="col" class="px-3 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Agua</th>
+                                    <th scope="col" class="px-3 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Esqueleto</th>
+                                    <th scope="col" class="px-4 py-3 text-right text-[11px] font-headline font-bold text-slate-500 uppercase tracking-wider">Visceral</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-slate-100 tabular-nums">
                                 {% for log in recent_logs %}
                                     <tr class="hover:bg-slate-50/60 transition">
-                                        <td class="px-5 py-3.5 whitespace-nowrap text-xs sm:text-sm text-slate-800 font-semibold">{{ log.date|date:"d M Y" }}</td>
-                                        <td class="px-5 py-3.5 whitespace-nowrap text-xs sm:text-sm text-slate-700 font-bold text-right">{{ log.weight }} <span class="text-xs font-normal text-slate-400">kg</span></td>
-                                        <td class="px-5 py-3.5 whitespace-nowrap text-xs sm:text-sm text-right">
-                                            {% if log.fat_percentage %}
+                                        <th scope="row" class="px-4 py-3 whitespace-nowrap text-xs sm:text-sm text-slate-800 font-semibold text-left">{{ log.date|date:"d M Y" }}</th>
+                                        <td class="px-3 py-3 whitespace-nowrap text-xs sm:text-sm text-slate-700 font-bold text-right">{{ log.weight }} <span class="text-xs font-normal text-slate-400">kg</span></td>
+                                        <td class="px-3 py-3 whitespace-nowrap text-xs sm:text-sm text-right">
+                                            {% if log.fat_percentage is not None %}
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 font-semibold text-xs">{{ log.fat_percentage }}%</span>
                                             {% else %}
                                                 <span class="text-slate-300">--</span>
                                             {% endif %}
                                         </td>
-                                        <td class="px-5 py-3.5 whitespace-nowrap text-xs sm:text-sm text-right">
-                                            {% if log.lean_mass_percentage %}
+                                        <td class="px-3 py-3 whitespace-nowrap text-xs sm:text-sm text-right">
+                                            {% if log.lean_mass_percentage is not None %}
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-semibold text-xs">{{ log.lean_mass_percentage }}%</span>
+                                            {% else %}
+                                                <span class="text-slate-300">--</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="px-3 py-3 whitespace-nowrap text-xs sm:text-sm text-right">
+                                            {% if log.water_percentage is not None %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-cyan-50 text-cyan-700 font-semibold text-xs">{{ log.water_percentage }}%</span>
+                                            {% else %}
+                                                <span class="text-slate-300">--</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="px-3 py-3 whitespace-nowrap text-xs sm:text-sm text-right">
+                                            {% if log.bone_mass_kg is not None %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold text-xs">{{ log.bone_mass_kg }} kg</span>
+                                            {% else %}
+                                                <span class="text-slate-300">--</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-xs sm:text-sm text-right">
+                                            {% if log.visceral_fat_level is not None %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-md font-semibold text-xs
+                                                    {% if log.visceral_fat_level <= 9 %}bg-emerald-50 text-emerald-700
+                                                    {% elif log.visceral_fat_level <= 12 %}bg-sky-50 text-sky-700
+                                                    {% elif log.visceral_fat_level <= 15 %}bg-amber-50 text-amber-800
+                                                    {% else %}bg-rose-50 text-rose-700{% endif %}">
+                                                    Niv. {{ log.visceral_fat_level|floatformat:"-1" }}
+                                                </span>
                                             {% else %}
                                                 <span class="text-slate-300">--</span>
                                             {% endif %}
@@ -323,7 +634,7 @@
                     </div>
                 {% else %}
                     <div class="p-10 text-center text-slate-400 text-sm">
-                        No hay registros históricos de mediciones físicas. ¡Registra tus datos actuales en el panel lateral!
+                        No hay registros históricos de mediciones físicas. ¡Registra tus datos de báscula en el panel lateral!
                     </div>
                 {% endif %}
             </div>
@@ -362,6 +673,30 @@
                             {% if profile.lean_mass_percentage %}{{ profile.lean_mass_percentage }}%{% else %}--{% endif %}
                         </dd>
                     </div>
+                    <div class="p-3.5 rounded-xl bg-cyan-50/50 border border-cyan-100/80">
+                        <dt class="text-[11px] font-headline font-bold text-cyan-700/80 uppercase tracking-wider truncate">% Agua</dt>
+                        <dd class="text-lg font-headline font-extrabold text-cyan-700 mt-1">
+                            {% if profile.water_percentage %}{{ profile.water_percentage }}%{% else %}--{% endif %}
+                        </dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-100/80">
+                        <dt class="text-[11px] font-headline font-bold text-indigo-700/80 uppercase tracking-wider truncate">Esqueleto</dt>
+                        <dd class="text-lg font-headline font-extrabold text-indigo-700 mt-1">
+                            {% if profile.bone_mass_kg %}{{ profile.bone_mass_kg }} <span class="text-xs font-semibold text-indigo-400">kg</span>{% else %}--{% endif %}
+                        </dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-rose-50/50 border border-rose-100/80">
+                        <dt class="text-[11px] font-headline font-bold text-rose-700/80 uppercase tracking-wider truncate">Grasa Visceral</dt>
+                        <dd class="text-lg font-headline font-extrabold text-rose-700 mt-1">
+                            {% if profile.visceral_fat_level %}Niv. {{ profile.visceral_fat_level|floatformat:"-1" }}{% else %}--{% endif %}
+                        </dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-100/80">
+                        <dt class="text-[11px] font-headline font-bold text-emerald-700/80 uppercase tracking-wider truncate">IMC / FFMI</dt>
+                        <dd class="text-sm font-headline font-extrabold text-emerald-800 mt-1.5">
+                            {% if bioimpedance.snapshot.bmi %}{{ bioimpedance.snapshot.bmi }}{% else %}--{% endif %} / {% if bioimpedance.snapshot.ffmi %}{{ bioimpedance.snapshot.ffmi }}{% else %}--{% endif %}
+                        </dd>
+                    </div>
                 </dl>
                 <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span class="text-slate-400 font-medium">Objetivo:</span>
@@ -373,28 +708,52 @@
 
             <!-- Registrar Progreso -->
             <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6">
-                <h3 class="text-xs font-headline font-bold text-slate-500 uppercase tracking-wider mb-4 border-b border-slate-100 pb-3">Nueva Medición Física</h3>
+                <h3 id="bio-form-heading" class="text-xs font-headline font-bold text-slate-500 uppercase tracking-wider mb-4 border-b border-slate-100 pb-3">Nueva Medición (Báscula BIA)</h3>
 
-                <form method="POST" action="{% url 'users:log_progress' %}" class="space-y-4">
+                <form id="bioimpedance-log-form" method="POST" action="{% url 'users:log_progress' %}" aria-labelledby="bio-form-heading" class="space-y-4">
                     {% csrf_token %}
                     <div>
                         <label for="id_date" class="block text-xs font-headline font-bold text-slate-600 mb-1.5">Fecha de Medición</label>
                         {{ log_form.date }}
                     </div>
                     <div>
-                        <label for="id_weight" class="block text-xs font-headline font-bold text-slate-600 mb-1.5">Peso Corporal (kg)</label>
+                        <label for="id_weight" class="block text-xs font-headline font-bold text-slate-600 mb-1.5">Peso Corporal (kg) <span aria-hidden="true" class="text-rose-500">*</span></label>
                         {{ log_form.weight }}
+                        <p class="bio-field-error">Introduce un peso válido entre 25 y 300 kg.</p>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div class="flex flex-col justify-between">
                             <label for="id_fat_percentage" class="block text-xs font-headline font-bold text-slate-600 mb-1.5 truncate" title="Porcentaje de Grasa (%)">Grasa (%)</label>
                             {{ log_form.fat_percentage }}
+                            <p class="bio-field-error">Entre 2% y 70%.</p>
                         </div>
                         <div class="flex flex-col justify-between">
                             <label for="id_lean_mass_percentage" class="block text-xs font-headline font-bold text-slate-600 mb-1.5 truncate" title="Porcentaje de Masa Magra (%)">Masa Magra (%)</label>
                             {{ log_form.lean_mass_percentage }}
+                            <p class="bio-field-error">Entre 20% y 98%.</p>
                         </div>
                     </div>
+
+                    <fieldset class="pt-3 border-t border-slate-100 space-y-3">
+                        <legend class="text-[11px] font-headline font-bold text-sky-700 uppercase tracking-wider">Bioimpedancia Avanzada</legend>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div class="flex flex-col justify-between">
+                                <label for="id_water_percentage" class="block text-xs font-headline font-bold text-slate-600 mb-1.5 truncate" title="Porcentaje de Agua Corporal (%)">Agua (%)</label>
+                                {{ log_form.water_percentage }}
+                                <p class="bio-field-error">Entre 20% y 85%.</p>
+                            </div>
+                            <div class="flex flex-col justify-between">
+                                <label for="id_bone_mass_kg" class="block text-xs font-headline font-bold text-slate-600 mb-1.5 truncate" title="Masa Ósea / Esqueleto (kg)">Esqueleto (kg)</label>
+                                {{ log_form.bone_mass_kg }}
+                                <p class="bio-field-error">Entre 0.5 y 10 kg.</p>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="id_visceral_fat_level" class="block text-xs font-headline font-bold text-slate-600 mb-1.5" title="Nivel de Grasa Visceral (1 a 59)">Grasa Visceral (nivel 1–59)</label>
+                            {{ log_form.visceral_fat_level }}
+                            <p class="bio-field-error">Introduce un nivel entre 1 y 59.</p>
+                        </div>
+                    </fieldset>
 
                     <button type="submit" class="btn-accent w-full min-h-[44px] py-2.5 rounded-xl text-sm mt-2">
                         Registrar Medición

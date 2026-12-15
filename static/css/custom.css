@@ -856,3 +856,120 @@ dialog::backdrop {
         border: 1px solid CanvasText;
     }
 }
+
+/* ===== Bioimpedancia: validación tras interacción y tabla responsiva ===== */
+input:is(:user-invalid, .user-invalid-fallback) {
+    border-color: #dc2626;
+    background-color: #fef2f2;
+}
+
+.bio-field-error {
+    display: none;
+    color: #b91c1c;
+    font-size: 0.75rem;
+    font-weight: 600;
+    margin-block-start: 0.25rem;
+}
+
+input:is(:user-invalid, .user-invalid-fallback) + .bio-field-error {
+    display: block;
+}
+
+.bio-table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(480px, 70dvh);
+    container-type: inline-size;
+}
+
+.bio-history-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    --label-2: "Peso";
+    --label-3: "Grasa";
+    --label-4: "Masa Magra";
+    --label-5: "Agua";
+    --label-6: "Esqueleto";
+    --label-7: "Grasa Visceral";
+}
+
+.bio-history-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background-color: #f8fafc;
+}
+
+.bio-history-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: #ffffff;
+    border-inline-end: 1px solid #f1f5f9;
+}
+
+@container (width < 640px) {
+    .bio-history-table,
+    .bio-history-table thead,
+    .bio-history-table tbody,
+    .bio-history-table tr,
+    .bio-history-table th,
+    .bio-history-table td {
+        display: block;
+    }
+
+    .bio-history-table thead {
+        display: none;
+    }
+
+    .bio-history-table tbody tr {
+        margin: 0.75rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.875rem;
+        overflow: hidden;
+        background-color: #ffffff;
+    }
+
+    .bio-history-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        inset-inline-start: auto;
+        z-index: 2;
+        background-color: #f8fafc;
+        border-inline-end: 0;
+        border-block-end: 1px solid #e2e8f0;
+        text-align: left;
+    }
+
+    .bio-history-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        border-block-end: 1px solid #f1f5f9;
+        padding-block: 0.55rem;
+        text-align: right;
+    }
+
+    .bio-history-table tbody td:last-child {
+        border-block-end: 0;
+    }
+
+    .bio-history-table td:nth-child(2)::before { content: var(--label-2) ": "; }
+    .bio-history-table td:nth-child(3)::before { content: var(--label-3) ": "; }
+    .bio-history-table td:nth-child(4)::before { content: var(--label-4) ": "; }
+    .bio-history-table td:nth-child(5)::before { content: var(--label-5) ": "; }
+    .bio-history-table td:nth-child(6)::before { content: var(--label-6) ": "; }
+    .bio-history-table td:nth-child(7)::before { content: var(--label-7) ": "; }
+
+    .bio-history-table td::before {
+        font-family: var(--font-headline);
+        font-size: 0.6875rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        text-align: left;
+    }
+}

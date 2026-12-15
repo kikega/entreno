@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import CustomUser, AthleteProfile, TrainerProfile
+from .models import CustomUser, AthleteProfile, TrainerProfile, AthleteProgressLog
 
 
 class HomeArchitectureTests(TestCase):
@@ -520,6 +520,129 @@ class ProfilePictureTests(TestCase):
 
         trainer.refresh_from_db()
         self.assertFalse(trainer.has_profile_picture)
+
+
+class BioimpedanceModelAndFormTests(TestCase):
+    """Pruebas de persistencia, validación fisiológica y sincronización de bioimpedancia."""
+
+    def setUp(self):
+        self.user = CustomUser.objects.create_user(
+            email='bia_athlete@entreno.pro',
+            password='Password123!',
+            first_name='Elena',
+            last_name='Torres',
+        )
+        self.profile = AthleteProfile.objects.create(
+            user=self.user,
+            weight=68.0,
+            height=172.0,
+            sport='crossfit',
+            experience_level='avanzado',
+            training_goal='potencia_explosiva',
+        )
+
+    def test_model_validators_reject_out_of_range_bioimpedance_values(self):
+        from django.core.exceptions import ValidationError
+
+        self.profile.water_percentage = 10.0
+        with self.assertRaises(ValidationError):
+            self.profile.full_clean()
+
+        self.profile.water_percentage = 58.0
+        self.profile.bone_mass_kg = 15.0
+        with self.assertRaises(ValidationError):
+            self.profile.full_clean()
+
+        self.profile.bone_mass_kg = 3.1
+        self.profile.visceral_fat_level = 70.0
+        with self.assertRaises(ValidationError):
+            self.profile.full_clean()
+
+    def test_profile_edit_updates_all_bioimpedance_fields_and_syncs_log(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse('users:profile_edit'), {
+            'first_name': 'Elena',
+            'last_name': 'Torres',
+            'sport': 'crossfit',
+            'experience_level': 'avanzado',
+            'training_goal': 'potencia_explosiva',
+            'weight': '67.50',
+            'height': '172.00',
+            'fat_percentage': '17.40',
+            'lean_mass_percentage': '78.20',
+            'water_percentage': '59.50',
+            'bone_mass_kg': '2.95',
+            'visceral_fat_level': '4.5',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(float(self.profile.water_percentage), 59.5)
+        self.assertEqual(float(self.profile.bone_mass_kg), 2.95)
+        self.assertEqual(float(self.profile.visceral_fat_level), 4.5)
+
+        log = AthleteProgressLog.objects.filter(athlete=self.profile).first()
+        self.assertIsNotNone(log)
+        self.assertEqual(float(log.water_percentage), 59.5)
+        self.assertEqual(float(log.bone_mass_kg), 2.95)
+        self.assertEqual(float(log.visceral_fat_level), 4.5)
+
+    def test_log_progress_saves_bioimpedance_and_preserves_optional_fields_on_weight_only(self):
+        from datetime import date, timedelta
+
+        self.client.force_login(self.user)
+        day1 = date.today() - timedelta(days=2)
+        day2 = date.today()
+
+        # Medición completa
+        resp1 = self.client.post(reverse('users:log_progress'), {
+            'date': day1.isoformat(),
+            'weight': '67.20',
+            'fat_percentage': '17.00',
+            'lean_mass_percentage': '78.50',
+            'water_percentage': '60.10',
+            'bone_mass_kg': '2.90',
+            'visceral_fat_level': '4.0',
+        })
+        self.assertEqual(resp1.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(float(self.profile.water_percentage), 60.1)
+        self.assertEqual(float(self.profile.bone_mass_kg), 2.9)
+        self.assertEqual(float(self.profile.visceral_fat_level), 4.0)
+
+        # Medición rápida solo peso: debe conservar agua, esqueleto y visceral en AthleteProfile
+        resp2 = self.client.post(reverse('users:log_progress'), {
+            'date': day2.isoformat(),
+            'weight': '66.90',
+        })
+        self.assertEqual(resp2.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(float(self.profile.weight), 66.9)
+        self.assertEqual(float(self.profile.water_percentage), 60.1)
+        self.assertEqual(float(self.profile.bone_mass_kg), 2.9)
+        self.assertEqual(float(self.profile.visceral_fat_level), 4.0)
+
+    def test_log_progress_rejects_physiologically_inconsistent_values(self):
+        from datetime import date
+
+        self.client.force_login(self.user)
+        # Grasa 60% + Magra 60% = 120% (> 105%)
+        resp = self.client.post(reverse('users:log_progress'), {
+            'date': date.today().isoformat(),
+            'weight': '70.00',
+            'fat_percentage': '60.00',
+            'lean_mass_percentage': '60.00',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(AthleteProgressLog.objects.filter(athlete=self.profile).count(), 0)
+
+        # Esqueleto 9.5 kg para peso 35 kg (> 25% del peso)
+        resp2 = self.client.post(reverse('users:log_progress'), {
+            'date': date.today().isoformat(),
+            'weight': '35.00',
+            'bone_mass_kg': '9.50',
+        })
+        self.assertEqual(resp2.status_code, 302)
+        self.assertEqual(AthleteProgressLog.objects.filter(athlete=self.profile).count(), 0)
 
 
 

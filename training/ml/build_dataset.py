@@ -55,6 +55,11 @@ CATEGORY_VALUES = {
 NUMERIC_FEATURES = [
     'athlete_weight_kg',
     'athlete_height_cm',
+    'athlete_fat_pct',
+    'athlete_lean_mass_pct',
+    'athlete_water_pct',
+    'athlete_bone_mass_kg',
+    'athlete_visceral_fat',
     'last_weight_kg',
     'last_reps',
     'last_rpe',
@@ -156,6 +161,11 @@ def build_row(
     return {
         'athlete_weight_kg': float(athlete_profile.weight or 0.0),
         'athlete_height_cm': float(athlete_profile.height or 0.0),
+        'athlete_fat_pct': float(athlete_profile.fat_percentage or 0.0),
+        'athlete_lean_mass_pct': float(athlete_profile.lean_mass_percentage or 0.0),
+        'athlete_water_pct': float(athlete_profile.water_percentage or 0.0),
+        'athlete_bone_mass_kg': float(athlete_profile.bone_mass_kg or 0.0),
+        'athlete_visceral_fat': float(athlete_profile.visceral_fat_level or 0.0),
         'last_weight_kg': last_weight,
         'last_reps': last_reps,
         'last_rpe': last_rpe,

@@ -244,11 +244,25 @@
                 {% endif %}
             </div>
 
-            <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6">
-                <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
-                    <h3 class="font-headline font-bold text-sm uppercase tracking-wider text-slate-500">Ficha Corporal</h3>
+            <div class="bg-white shadow-sm rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                    <h3 class="font-headline font-bold text-sm uppercase tracking-wider text-slate-500">Ficha Corporal y Bioimpedancia</h3>
                     <span class="text-[11px] text-slate-400">Alta {{ athlete.created_at|date:"M Y" }}</span>
                 </div>
+
+                {% if bioimpedance.overall_score is not None %}
+                    <div class="grid grid-cols-2 gap-2.5 tabular-nums">
+                        <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+                            <span class="block text-[10px] font-headline font-bold text-emerald-700 uppercase">Índice Salud</span>
+                            <span class="text-lg font-headline font-extrabold text-emerald-800">{{ bioimpedance.health_score|default:"--" }}<span class="text-[11px] font-semibold text-emerald-600">/100</span></span>
+                        </div>
+                        <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80">
+                            <span class="block text-[10px] font-headline font-bold text-sky-700 uppercase">Forma Física</span>
+                            <span class="text-lg font-headline font-extrabold text-sky-800">{{ bioimpedance.fitness_score|default:"--" }}<span class="text-[11px] font-semibold text-sky-600">/100</span></span>
+                        </div>
+                    </div>
+                {% endif %}
+
                 <dl class="grid grid-cols-2 gap-3 text-sm tabular-nums">
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                         <dt class="text-[11px] font-bold text-slate-400 uppercase">Peso</dt>
@@ -266,7 +280,50 @@
                         <dt class="text-[11px] font-bold text-sky-600 uppercase">% Magra</dt>
                         <dd class="font-headline font-extrabold text-sky-700 mt-0.5">{% if athlete.lean_mass_percentage %}{{ athlete.lean_mass_percentage }}%{% else %}--{% endif %}</dd>
                     </div>
+                    <div class="p-3 rounded-xl bg-cyan-50/60 border border-cyan-100">
+                        <dt class="text-[11px] font-bold text-cyan-700 uppercase">% Agua</dt>
+                        <dd class="font-headline font-extrabold text-cyan-800 mt-0.5">{% if athlete.water_percentage %}{{ athlete.water_percentage }}%{% else %}--{% endif %}</dd>
+                    </div>
+                    <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-100">
+                        <dt class="text-[11px] font-bold text-indigo-700 uppercase">Esqueleto</dt>
+                        <dd class="font-headline font-extrabold text-indigo-800 mt-0.5">{% if athlete.bone_mass_kg %}{{ athlete.bone_mass_kg }} kg{% else %}--{% endif %}</dd>
+                    </div>
+                    <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-100">
+                        <dt class="text-[11px] font-bold text-rose-700 uppercase">Grasa Visceral</dt>
+                        <dd class="font-headline font-extrabold text-rose-800 mt-0.5">{% if athlete.visceral_fat_level %}Niv. {{ athlete.visceral_fat_level|floatformat:"-1" }}{% else %}--{% endif %}</dd>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <dt class="text-[11px] font-bold text-slate-500 uppercase">IMC / FFMI</dt>
+                        <dd class="font-headline font-extrabold text-slate-800 mt-0.5">
+                            {% if bioimpedance.snapshot.bmi %}{{ bioimpedance.snapshot.bmi }}{% else %}--{% endif %} / {% if bioimpedance.snapshot.ffmi %}{{ bioimpedance.snapshot.ffmi }}{% else %}--{% endif %}
+                        </dd>
+                    </div>
                 </dl>
+
+                {% if bioimpedance.alerts %}
+                    <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                        {% for alert in bioimpedance.alerts|slice:":3" %}
+                            <p class="text-xs px-3 py-2 rounded-xl border
+                                {% if alert.level == 'rose' %}bg-rose-50 border-rose-200 text-rose-800
+                                {% elif alert.level == 'amber' %}bg-amber-50 border-amber-200 text-amber-800
+                                {% elif alert.level == 'emerald' %}bg-emerald-50 border-emerald-200 text-emerald-800
+                                {% else %}bg-sky-50 border-sky-200 text-sky-800{% endif %}">
+                                <strong>{{ alert.title }}:</strong> {{ alert.message }}
+                            </p>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <a href="{% url 'training:am_visual_dashboard' athlete.id %}" class="font-bold text-primary hover:underline">
+                        Ver analítica BIA →
+                    </a>
+                    {% if bioimpedance.logs_count > 0 %}
+                        <a href="{% url 'training:export_bioimpedance_csv' athlete.id %}" class="font-bold text-emerald-700 hover:underline">
+                            Exportar BIA CSV
+                        </a>
+                    {% endif %}
+                </div>
             </div>
         </div>
 

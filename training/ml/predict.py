@@ -82,6 +82,11 @@ def build_prediction_features(athlete_profile, exercise, previous_logs: List[Log
     return {
         'athlete_weight_kg': athlete_weight,
         'athlete_height_cm': athlete_height,
+        'athlete_fat_pct': float(athlete_profile.fat_percentage or 0.0),
+        'athlete_lean_mass_pct': float(athlete_profile.lean_mass_percentage or 0.0),
+        'athlete_water_pct': float(athlete_profile.water_percentage or 0.0),
+        'athlete_bone_mass_kg': float(athlete_profile.bone_mass_kg or 0.0),
+        'athlete_visceral_fat': float(athlete_profile.visceral_fat_level or 0.0),
         'last_weight_kg': last_weight,
         'last_reps': last_reps,
         'last_rpe': last_rpe,
@@ -120,11 +125,19 @@ def is_model_available(model_path=MODEL_PATH) -> bool:
 
 def predict_with_model(features: Dict, model_path=MODEL_PATH) -> Optional[float]:
     """Predice la siguiente carga (kg) con el modelo entrenado. Devuelve None
-    si no hay modelo disponible."""
+    si no hay modelo disponible. Alinea defensivamente con `columns` del modelo guardado."""
     data = _load_model(model_path)
     if data is None:
         return None
-    X = np.array([encode_row(features)], dtype=np.float64)
+    full_cols = feature_columns()
+    full_vec = encode_row(features)
+    saved_cols = data.get('columns')
+    if saved_cols and list(saved_cols) != full_cols:
+        col_map = dict(zip(full_cols, full_vec))
+        aligned = [float(col_map.get(c, 0.0)) for c in saved_cols]
+        X = np.array([aligned], dtype=np.float64)
+    else:
+        X = np.array([full_vec], dtype=np.float64)
     return float(data['model'].predict(X)[0])
 
 
@@ -200,6 +213,13 @@ def _rule_based_prediction(athlete_profile, previous_logs: List[LoggedSet]) -> D
             factor = 1.025
             note = '✅ Progresión lineal estándar +2.5%.'
             suggested_rpe = 8.0
+
+    water_pct = getattr(athlete_profile, 'water_percentage', None)
+    if water_pct is not None and float(water_pct) < 45.0:
+        note = (
+            f"{note} 💧 Alerta bioimpedancia: hidratación corporal baja "
+            f"({float(water_pct):.1f}% < 45%), priorizar reposición hídrica."
+        )
 
     return {
         'suggested_weight_kg': round(last_weight * factor, 1),

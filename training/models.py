@@ -1587,6 +1587,9 @@ class MMATriageProfile(models.Model):
                     'weight': self.fasting_weight_kg,
                     'fat_percentage': athlete.fat_percentage,
                     'lean_mass_percentage': athlete.lean_mass_percentage,
+                    'water_percentage': athlete.water_percentage,
+                    'bone_mass_kg': athlete.bone_mass_kg,
+                    'visceral_fat_level': athlete.visceral_fat_level,
                 },
             )
 

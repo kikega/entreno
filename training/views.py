@@ -39,6 +39,7 @@ from .am_rules_engine import (
 from .analytics import (
     calculate_acwr,
     get_athlete_sport_metrics,
+    analyze_bioimpedance,
     exercise_1rm_evolution,
     is_rm_based_exercise,
     estimate_1rm,
@@ -199,7 +200,16 @@ def build_athlete_context(user):
     logs = profile.progress_logs.all().order_by('date')
     sessions = profile.sessions.all().order_by('date_completed')
 
-    date_data = defaultdict(lambda: {'weight': None, 'fat': None, 'lean': None, 'duration': 0, 'calories': 0})
+    date_data = defaultdict(lambda: {
+        'weight': None,
+        'fat': None,
+        'lean': None,
+        'water': None,
+        'bone': None,
+        'visceral': None,
+        'duration': 0,
+        'calories': 0,
+    })
 
     for log in logs:
         d_str = log.date.strftime('%Y-%m-%d')
@@ -208,6 +218,12 @@ def build_athlete_context(user):
             date_data[d_str]['fat'] = float(log.fat_percentage)
         if log.lean_mass_percentage is not None:
             date_data[d_str]['lean'] = float(log.lean_mass_percentage)
+        if log.water_percentage is not None:
+            date_data[d_str]['water'] = float(log.water_percentage)
+        if log.bone_mass_kg is not None:
+            date_data[d_str]['bone'] = float(log.bone_mass_kg)
+        if log.visceral_fat_level is not None:
+            date_data[d_str]['visceral'] = float(log.visceral_fat_level)
 
     for session in sessions:
         d_str = session.date_completed.date().strftime('%Y-%m-%d')
@@ -225,6 +241,9 @@ def build_athlete_context(user):
     weights = [date_data[d]['weight'] for d in sorted_dates]
     fats = [date_data[d]['fat'] for d in sorted_dates]
     leans = [date_data[d]['lean'] for d in sorted_dates]
+    waters = [date_data[d]['water'] for d in sorted_dates]
+    bones = [date_data[d]['bone'] for d in sorted_dates]
+    viscerals = [date_data[d]['visceral'] for d in sorted_dates]
     durations = [date_data[d]['duration'] for d in sorted_dates]
     calories = [date_data[d]['calories'] for d in sorted_dates]
 
@@ -235,7 +254,23 @@ def build_athlete_context(user):
     context['chart_durations'] = json.dumps(durations)
     context['chart_calories'] = json.dumps(calories)
 
-    context['recent_logs'] = logs.order_by('-date')[:5]
+    bioimpedance = context['metrics']['bioimpedance']
+    bio_by_date = {row['date']: row for row in bioimpedance['series']}
+    context['bioimpedance'] = bioimpedance
+    context['bioimpedance_chart_payload'] = {
+        'labels': display_labels,
+        'weights': weights,
+        'fats': fats,
+        'leans': leans,
+        'waters': waters,
+        'bones': bones,
+        'viscerals': viscerals,
+        'durations': durations,
+        'health_scores': [bio_by_date.get(d, {}).get('health_score') for d in sorted_dates],
+        'fitness_scores': [bio_by_date.get(d, {}).get('fitness_score') for d in sorted_dates],
+    }
+
+    context['recent_logs'] = logs.order_by('-date')[:10]
 
     # Evolución de fuerza (mejor 1RM estimado por ejercicio a lo largo del tiempo)
     evolution = exercise_1rm_evolution(profile)
@@ -1121,6 +1156,8 @@ class AthleteDetailView(TrainerRequiredMixin, DetailView):
         context['pending_plans_count'] = pending_plans_count
         context['completed_plans_count'] = len(plans) - pending_plans_count
         context['metrics'] = get_athlete_sport_metrics(self.object)
+        context['bioimpedance'] = context['metrics']['bioimpedance']
+        context['recent_bioimpedance_logs'] = self.object.progress_logs.all()[:8]
         context['mma_triage'] = MMATriageProfile.objects.filter(athlete=self.object).first()
         context['active_macrocycle'] = (
             Macrocycle.objects.filter(athlete=self.object, is_active=True)
@@ -1159,6 +1196,9 @@ class TrainerAthleteProfileUpdateView(TrainerRequiredMixin, UpdateView):
                     'weight': profile.weight,
                     'fat_percentage': profile.fat_percentage,
                     'lean_mass_percentage': profile.lean_mass_percentage,
+                    'water_percentage': profile.water_percentage,
+                    'bone_mass_kg': profile.bone_mass_kg,
+                    'visceral_fat_level': profile.visceral_fat_level,
                 }
             )
         return response
@@ -2683,6 +2723,61 @@ def export_am_historical_ledger_csv(request, pk: int):
             row['tonnage_kg'],
             row['est_1rm_kg'],
             row['session_srpe'],
+        ])
+
+    return response
+
+
+@login_required
+def export_bioimpedance_csv(request, pk: int):
+    """
+    Exporta el historial completo de bioimpedancia corporal e índices derivados
+    (salud y forma física) en formato CSV UTF-8 con BOM compatible con Excel.
+    """
+    athlete = _resolve_authorized_athlete_for_analytics(request, pk)
+    bio = analyze_bioimpedance(athlete)
+
+    filename = f"Bioimpedancia_{athlete.user.first_name or 'Atleta'}_{athlete.id}.csv"
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response.write('\ufeff')
+
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow([
+        'Fecha',
+        'Peso_kg',
+        'IMC',
+        'Grasa_pct',
+        'Grasa_kg',
+        'Masa_Magra_pct',
+        'Masa_Magra_kg',
+        'FFMI',
+        'Agua_pct',
+        'Agua_L',
+        'Masa_Osea_kg',
+        'Masa_Osea_pct',
+        'Grasa_Visceral',
+        'Indice_Salud',
+        'Indice_Forma_Fisica',
+    ])
+
+    for row in bio['series']:
+        writer.writerow([
+            row['date'],
+            row['weight'] if row['weight'] is not None else '',
+            row['bmi'] if row['bmi'] is not None else '',
+            row['fat_percentage'] if row['fat_percentage'] is not None else '',
+            row['fat_mass_kg'] if row['fat_mass_kg'] is not None else '',
+            row['lean_mass_percentage'] if row['lean_mass_percentage'] is not None else '',
+            row['lean_mass_kg'] if row['lean_mass_kg'] is not None else '',
+            row['ffmi'] if row['ffmi'] is not None else '',
+            row['water_percentage'] if row['water_percentage'] is not None else '',
+            row['water_liters'] if row['water_liters'] is not None else '',
+            row['bone_mass_kg'] if row['bone_mass_kg'] is not None else '',
+            row['bone_mass_percentage'] if row['bone_mass_percentage'] is not None else '',
+            row['visceral_fat_level'] if row['visceral_fat_level'] is not None else '',
+            row['health_score'] if row['health_score'] is not None else '',
+            row['fitness_score'] if row['fitness_score'] is not None else '',
         ])
 
     return response

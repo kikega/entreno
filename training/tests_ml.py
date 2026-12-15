@@ -143,3 +143,26 @@ class AnalyticsAndMLTestCase(TestCase):
             self.skipTest('El dataset de prueba ya supera el mínimo de muestras')
         with self.assertRaises(CommandError):
             call_command('train_plan_model')
+
+    def test_bioimpedance_features_and_dehydration_advisory(self):
+        self.athlete.fat_percentage = 14.5
+        self.athlete.lean_mass_percentage = 81.0
+        self.athlete.water_percentage = 43.0
+        self.athlete.bone_mass_kg = 3.3
+        self.athlete.visceral_fat_level = 6.0
+        self.athlete.save()
+
+        plan = self._seed_sets([80.0, 82.5, 85.0])
+        exercise = plan.planned_exercises.first().exercise
+        previous = list(LoggedSet.objects.filter(
+            logged_exercise__workout_session__athlete=self.athlete,
+            logged_exercise__planned_exercise__exercise=exercise,
+        ).order_by('completed_at'))
+
+        features = build_prediction_features(self.athlete, exercise, previous)
+        self.assertEqual(features['athlete_water_pct'], 43.0)
+        self.assertEqual(features['athlete_bone_mass_kg'], 3.3)
+        self.assertEqual(features['athlete_visceral_fat'], 6.0)
+
+        suggestion = predict_next_load(self.athlete, exercise, previous)
+        self.assertIn('hidratación corporal baja', suggestion['recommendation_note'])

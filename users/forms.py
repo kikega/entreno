@@ -1,7 +1,46 @@
+from decimal import Decimal
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm, UserChangeForm, PasswordChangeForm
 from django.utils.translation import gettext_lazy as _
 from .models import CustomUser, AthleteProfile, AthleteProgressLog
+
+
+def _validate_bioimpedance_cleaned_data(form, cleaned_data):
+    """
+    Valida rangos fisiológicos y coherencia cruzada entre parámetros de bioimpedancia
+    (peso, % grasa, % masa magra, % agua corporal, masa ósea en kg y nivel de grasa visceral).
+    """
+    weight = cleaned_data.get('weight')
+    fat = cleaned_data.get('fat_percentage')
+    lean = cleaned_data.get('lean_mass_percentage')
+    water = cleaned_data.get('water_percentage')
+    bone = cleaned_data.get('bone_mass_kg')
+    visceral = cleaned_data.get('visceral_fat_level')
+
+    range_checks = [
+        ('fat_percentage', fat, Decimal('2.00'), Decimal('70.00'), _('El porcentaje de grasa corporal debe estar entre 2% y 70%.')),
+        ('lean_mass_percentage', lean, Decimal('20.00'), Decimal('98.00'), _('El porcentaje de masa magra debe estar entre 20% y 98%.')),
+        ('water_percentage', water, Decimal('20.00'), Decimal('85.00'), _('El porcentaje de agua corporal debe estar entre 20% y 85%.')),
+        ('bone_mass_kg', bone, Decimal('0.50'), Decimal('10.00'), _('La masa ósea (esqueleto) debe estar entre 0.5 kg y 10 kg.')),
+        ('visceral_fat_level', visceral, Decimal('1.0'), Decimal('59.0'), _('El nivel de grasa visceral debe estar entre 1 y 59.')),
+    ]
+    for field_name, val, low, high, msg in range_checks:
+        if val is not None and (val < low or val > high):
+            form.add_error(field_name, msg)
+
+    if fat is not None and lean is not None and (fat + lean) > Decimal('105.00'):
+        form.add_error(
+            'lean_mass_percentage',
+            _('La suma de % Grasa y % Masa Magra no puede superar el 105%. Revisa los valores de tu báscula.'),
+        )
+
+    if weight is not None and bone is not None and weight > 0 and bone >= (weight * Decimal('0.25')):
+        form.add_error(
+            'bone_mass_kg',
+            _('La masa ósea (esqueleto) no puede representar el 25% o más del peso corporal total.'),
+        )
+
+    return cleaned_data
 
 class CustomUserCreationForm(UserCreationForm):
     """Formulario para la creación de nuevos usuarios utilizando email como credencial principal."""
@@ -80,16 +119,33 @@ class AthleteProfileForm(forms.ModelForm):
 
     class Meta:
         model = AthleteProfile
-        fields = ['weight', 'height', 'fat_percentage', 'lean_mass_percentage', 'sport', 'experience_level', 'training_goal', 'assigned_trainer']
+        fields = [
+            'weight',
+            'height',
+            'fat_percentage',
+            'lean_mass_percentage',
+            'water_percentage',
+            'bone_mass_kg',
+            'visceral_fat_level',
+            'sport',
+            'experience_level',
+            'training_goal',
+            'assigned_trainer',
+        ]
+        _num_cls = 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'
+        _sel_cls = 'peer block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'
         widgets = {
-            'weight': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm', 'step': '0.01'}),
-            'height': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm', 'step': '0.01'}),
-            'fat_percentage': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm', 'step': '0.01'}),
-            'lean_mass_percentage': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm', 'step': '0.01'}),
-            'sport': forms.Select(attrs={'class': 'peer block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'}),
-            'experience_level': forms.Select(attrs={'class': 'peer block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'}),
-            'training_goal': forms.Select(attrs={'class': 'peer block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'}),
-            'assigned_trainer': forms.Select(attrs={'class': 'peer block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-primary focus:ring-primary focus:outline-none transition shadow-sm'}),
+            'weight': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '25', 'max': '300', 'inputmode': 'decimal', 'placeholder': 'Ej: 74.5'}),
+            'height': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '100', 'max': '250', 'inputmode': 'decimal', 'placeholder': 'Ej: 178'}),
+            'fat_percentage': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '2', 'max': '70', 'inputmode': 'decimal', 'placeholder': 'Ej: 14.5'}),
+            'lean_mass_percentage': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '20', 'max': '98', 'inputmode': 'decimal', 'placeholder': 'Ej: 81.2'}),
+            'water_percentage': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '20', 'max': '85', 'inputmode': 'decimal', 'placeholder': 'Ej: 58.4'}),
+            'bone_mass_kg': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.01', 'min': '0.5', 'max': '10', 'inputmode': 'decimal', 'placeholder': 'Ej: 3.2'}),
+            'visceral_fat_level': forms.NumberInput(attrs={'class': _num_cls, 'step': '0.5', 'min': '1', 'max': '59', 'inputmode': 'decimal', 'placeholder': 'Ej: 6'}),
+            'sport': forms.Select(attrs={'class': _sel_cls}),
+            'experience_level': forms.Select(attrs={'class': _sel_cls}),
+            'training_goal': forms.Select(attrs={'class': _sel_cls}),
+            'assigned_trainer': forms.Select(attrs={'class': _sel_cls}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -130,6 +186,10 @@ class AthleteProfileForm(forms.ModelForm):
         if qs.exists():
             raise forms.ValidationError(_("Ya existe otro usuario registrado con este correo electrónico."))
         return email
+
+    def clean(self):
+        cleaned_data = super().clean()
+        return _validate_bioimpedance_cleaned_data(self, cleaned_data)
 
     def save(self, commit=True):
         """Guarda el perfil de deportista y actualiza simultáneamente los datos personales en la entidad CustomUser del deportista."""
@@ -201,18 +261,34 @@ class TrainerUserForm(forms.ModelForm):
 
 class AthleteProgressLogForm(forms.ModelForm):
     """
-    Formulario para el registro de mediciones de peso y composición corporal en una fecha determinada.
+    Formulario para el registro de mediciones de bioimpedancia (peso, % grasa, % masa magra,
+    % agua corporal, masa ósea/esqueleto en kg y nivel de grasa visceral) en una fecha determinada.
     """
     class Meta:
-
         model = AthleteProgressLog
-        fields = ['weight', 'fat_percentage', 'lean_mass_percentage', 'date']
+        fields = [
+            'weight',
+            'fat_percentage',
+            'lean_mass_percentage',
+            'water_percentage',
+            'bone_mass_kg',
+            'visceral_fat_level',
+            'date',
+        ]
+        _accent_cls = 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-accent focus:ring-accent focus:outline-none transition shadow-sm'
         widgets = {
-            'weight': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-accent focus:ring-accent focus:outline-none transition shadow-sm', 'step': '0.01', 'required': 'required', 'placeholder': 'Ej: 74.5'}),
-            'fat_percentage': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-accent focus:ring-accent focus:outline-none transition shadow-sm', 'step': '0.01', 'placeholder': 'Ej: 14.2'}),
-            'lean_mass_percentage': forms.NumberInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-accent focus:ring-accent focus:outline-none transition shadow-sm', 'step': '0.01', 'placeholder': 'Ej: 81.3'}),
-            'date': forms.DateInput(attrs={'class': 'peer block w-full appearance-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-accent focus:ring-accent focus:outline-none transition shadow-sm', 'type': 'date'}),
+            'weight': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.01', 'min': '25', 'max': '300', 'inputmode': 'decimal', 'required': 'required', 'placeholder': 'Ej: 74.5'}),
+            'fat_percentage': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.01', 'min': '2', 'max': '70', 'inputmode': 'decimal', 'placeholder': 'Ej: 14.2'}),
+            'lean_mass_percentage': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.01', 'min': '20', 'max': '98', 'inputmode': 'decimal', 'placeholder': 'Ej: 81.3'}),
+            'water_percentage': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.01', 'min': '20', 'max': '85', 'inputmode': 'decimal', 'placeholder': 'Ej: 58.4'}),
+            'bone_mass_kg': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.01', 'min': '0.5', 'max': '10', 'inputmode': 'decimal', 'placeholder': 'Ej: 3.2'}),
+            'visceral_fat_level': forms.NumberInput(attrs={'class': _accent_cls, 'step': '0.5', 'min': '1', 'max': '59', 'inputmode': 'decimal', 'placeholder': 'Ej: 6'}),
+            'date': forms.DateInput(attrs={'class': _accent_cls, 'type': 'date'}),
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        return _validate_bioimpedance_cleaned_data(self, cleaned_data)
 
 
 class CustomPasswordChangeForm(PasswordChangeForm):

@@ -1,4 +1,6 @@
+from decimal import Decimal
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
@@ -108,7 +110,8 @@ class TrainerProfile(models.Model):
 
 class AthleteProfile(models.Model):
     """
-    Perfil ampliado para deportistas. Almacena características físicas (peso, altura, porcentajes de masa),
+    Perfil ampliado para deportistas. Almacena características físicas y de bioimpedancia
+    (peso, altura, % grasa, % masa magra, % agua corporal, masa ósea/esqueleto en kg y nivel de grasa visceral),
     deporte principal, nivel de experiencia, objetivo y asignación de entrenador.
     """
     SPORT_CHOICES = [
@@ -143,6 +146,30 @@ class AthleteProfile(models.Model):
     height = models.DecimalField(_('altura (cm)'), max_digits=5, decimal_places=2, null=True, blank=True)
     fat_percentage = models.DecimalField(_('porcentaje masa grasa (%)'), max_digits=5, decimal_places=2, null=True, blank=True)
     lean_mass_percentage = models.DecimalField(_('porcentaje masa magra (%)'), max_digits=5, decimal_places=2, null=True, blank=True)
+    water_percentage = models.DecimalField(
+        _('porcentaje de agua corporal (%)'),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('20.00')), MaxValueValidator(Decimal('85.00'))],
+    )
+    bone_mass_kg = models.DecimalField(
+        _('masa ósea / esqueleto (kg)'),
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('0.50')), MaxValueValidator(Decimal('10.00'))],
+    )
+    visceral_fat_level = models.DecimalField(
+        _('nivel de grasa visceral'),
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('1.0')), MaxValueValidator(Decimal('59.0'))],
+    )
     sport = models.CharField(_('deporte principal'), max_length=50, choices=SPORT_CHOICES, default='otro')
     experience_level = models.CharField(_('nivel de experiencia'), max_length=50, choices=EXPERIENCE_CHOICES, default='intermedio')
     training_goal = models.CharField(_('objetivo principal'), max_length=50, choices=GOAL_CHOICES, default='potencia_explosiva')
@@ -162,7 +189,8 @@ class AthleteProfile(models.Model):
 
 class AthleteProgressLog(models.Model):
     """
-    Registro histórico de avance antropométrico (peso, grasa, masa magra) por fecha para un deportista.
+    Registro histórico de avance antropométrico y de bioimpedancia (peso, % grasa, % masa magra,
+    % agua corporal, masa ósea en kg y nivel de grasa visceral) por fecha para un deportista.
     """
     athlete = models.ForeignKey(AthleteProfile, on_delete=models.CASCADE, related_name='progress_logs', verbose_name=_('deportista'))
 
@@ -170,6 +198,30 @@ class AthleteProgressLog(models.Model):
     weight = models.DecimalField(_('peso (kg)'), max_digits=5, decimal_places=2)
     fat_percentage = models.DecimalField(_('porcentaje masa grasa (%)'), max_digits=5, decimal_places=2, null=True, blank=True)
     lean_mass_percentage = models.DecimalField(_('porcentaje masa magra (%)'), max_digits=5, decimal_places=2, null=True, blank=True)
+    water_percentage = models.DecimalField(
+        _('porcentaje de agua corporal (%)'),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('20.00')), MaxValueValidator(Decimal('85.00'))],
+    )
+    bone_mass_kg = models.DecimalField(
+        _('masa ósea / esqueleto (kg)'),
+        max_digits=4,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('0.50')), MaxValueValidator(Decimal('10.00'))],
+    )
+    visceral_fat_level = models.DecimalField(
+        _('nivel de grasa visceral'),
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal('1.0')), MaxValueValidator(Decimal('59.0'))],
+    )
 
     class Meta:
         verbose_name = _('registro de progreso')

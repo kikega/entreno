@@ -221,7 +221,10 @@ class ProfileEditView(LoginRequiredMixin, View):
                         defaults={
                             'weight': profile.weight,
                             'fat_percentage': profile.fat_percentage,
-                            'lean_mass_percentage': profile.lean_mass_percentage
+                            'lean_mass_percentage': profile.lean_mass_percentage,
+                            'water_percentage': profile.water_percentage,
+                            'bone_mass_kg': profile.bone_mass_kg,
+                            'visceral_fat_level': profile.visceral_fat_level,
                         }
                     )
                 messages.success(request, "Perfil y datos físicos actualizados con éxito.")
@@ -282,7 +285,10 @@ def log_progress(request):
             defaults={
                 'weight': log.weight,
                 'fat_percentage': log.fat_percentage,
-                'lean_mass_percentage': log.lean_mass_percentage
+                'lean_mass_percentage': log.lean_mass_percentage,
+                'water_percentage': log.water_percentage,
+                'bone_mass_kg': log.bone_mass_kg,
+                'visceral_fat_level': log.visceral_fat_level,
             }
         )
 
@@ -290,17 +296,31 @@ def log_progress(request):
         latest_log = AthleteProgressLog.objects.filter(athlete=profile).order_by('-date').first()
         if latest_log and latest_log.date == log_obj.date:
             profile.weight = log_obj.weight
-            profile.fat_percentage = log_obj.fat_percentage
-            profile.lean_mass_percentage = log_obj.lean_mass_percentage
+            for bia_field in (
+                'fat_percentage',
+                'lean_mass_percentage',
+                'water_percentage',
+                'bone_mass_kg',
+                'visceral_fat_level',
+            ):
+                val = getattr(log_obj, bia_field)
+                if val is not None:
+                    setattr(profile, bia_field, val)
             profile.save()
 
         if request.headers.get('HX-Request'):
             return HttpResponse(status=204, headers={'HX-Refresh': 'true'})
 
-        messages.success(request, "Medición registrada con éxito.")
+        messages.success(request, "Medición de bioimpedancia registrada con éxito.")
         return redirect(f"{reverse_lazy('home')}?tab=athlete")
     else:
+        first_error = None
+        for field_errors in form.errors.values():
+            if field_errors:
+                first_error = field_errors[0]
+                break
+        error_msg = first_error or "Error en los datos del formulario."
         if request.headers.get('HX-Request'):
-            return HttpResponse("Error en los datos del formulario", status=400)
-        messages.error(request, "Error al registrar la medición.")
+            return HttpResponse(error_msg, status=400)
+        messages.error(request, f"Error al registrar la medición: {error_msg}")
         return redirect(f"{reverse_lazy('home')}?tab=athlete")

@@ -36,6 +36,7 @@ urlpatterns = [
     path('athlete/<int:pk>/', views.AthleteDetailView.as_view(), name='athlete_detail'),
     path('athlete/<int:pk>/am-analytics/', views.AMVisualDashboardView.as_view(), name='am_visual_dashboard'),
     path('athlete/<int:pk>/am-analytics/export-csv/', views.export_am_historical_ledger_csv, name='export_am_historical_csv'),
+    path('athlete/<int:pk>/bioimpedance/export-csv/', views.export_bioimpedance_csv, name='export_bioimpedance_csv'),
     path('athlete/<int:pk>/triage/', views.TrainerMMATriageReviewView.as_view(), name='trainer_mma_triage'),
     path('athlete/<int:athlete_id>/macrocycle/init/', views.macrocycle_init, name='macrocycle_init'),
     path('athlete/<int:athlete_id>/macrocycle/generate/', views.generate_am_macrocycle, name='macrocycle_generate'),

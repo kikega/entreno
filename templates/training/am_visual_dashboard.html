@@ -36,6 +36,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-3 shrink-0">
+                <a href="{% url 'training:export_bioimpedance_csv' athlete.id %}"
+                   class="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-headline font-bold transition shadow-sm">
+                    <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>Exportar Bioimpedancia (CSV)</span>
+                </a>
                 <a href="{% url 'training:export_am_historical_csv' athlete.id %}?block={{ selected_block_id|default:'' }}&session_block={{ selected_session_block }}&pain_status={{ selected_pain_status }}"
                    class="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-headline font-bold transition shadow-sm">
                     <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -111,6 +116,85 @@
             </p>
         </div>
     </section>
+
+    <!-- Telemetría de Bioimpedancia: Salud y Forma Física -->
+    {% with bio=dashboard.bioimpedance %}
+    <section aria-labelledby="am-bioimpedance-heading" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+                <h2 id="am-bioimpedance-heading" class="text-base sm:text-lg font-headline font-bold text-slate-900">
+                    Telemetría de Bioimpedancia: Salud Metabólica y Forma Física
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Integración de % grasa, % masa magra (FFMI), % agua corporal, masa ósea/esqueleto (kg) y nivel de grasa visceral.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
+                <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                    Global: {% if bio.overall_score is not None %}{{ bio.overall_score }}/100{% else %}--{% endif %}
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    Salud: {% if bio.health_score is not None %}{{ bio.health_score }}/100{% else %}--{% endif %}
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                    Forma Física: {% if bio.fitness_score is not None %}{{ bio.fitness_score }}/100{% else %}--{% endif %}
+                </span>
+            </div>
+        </div>
+
+        <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 tabular-nums">
+            {% for key, card in bio.status_cards.items %}
+                <div class="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 flex flex-col justify-between gap-1.5">
+                    <dt class="text-[11px] font-headline font-bold text-slate-500 uppercase">{{ card.label }}</dt>
+                    <dd class="text-xl font-headline font-extrabold text-slate-900">
+                        {% if card.value is not None %}{{ card.value }} <span class="text-xs font-semibold text-slate-400">{{ card.unit }}</span>{% else %}--{% endif %}
+                    </dd>
+                    <dd class="text-[11px] text-slate-500">{{ card.secondary_text }}</dd>
+                    <dd class="pt-1.5 border-t border-slate-200/60">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold
+                            {% if card.color == 'emerald' %}bg-emerald-100 text-emerald-800
+                            {% elif card.color == 'sky' %}bg-sky-100 text-sky-800
+                            {% elif card.color == 'amber' %}bg-amber-100 text-amber-800
+                            {% elif card.color == 'rose' %}bg-rose-100 text-rose-800
+                            {% else %}bg-slate-200 text-slate-600{% endif %}">
+                            {{ card.status_label }}
+                        </span>
+                    </dd>
+                </div>
+            {% endfor %}
+        </dl>
+
+        {% if bio.alerts %}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {% for alert in bio.alerts %}
+                    <div class="p-3 rounded-xl border text-xs
+                        {% if alert.level == 'rose' %}bg-rose-50 border-rose-200 text-rose-900
+                        {% elif alert.level == 'amber' %}bg-amber-50 border-amber-200 text-amber-900
+                        {% elif alert.level == 'emerald' %}bg-emerald-50 border-emerald-200 text-emerald-900
+                        {% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
+                        <strong class="font-headline">{{ alert.title }}:</strong> {{ alert.message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if bio.series %}
+            <figure class="space-y-2">
+                <div class="h-60 w-full relative bg-slate-50/70 rounded-xl border border-slate-100 p-3">
+                    <canvas id="amBioimpedanceChart" role="img" aria-label="Evolución histórica de índices de salud, forma física, agua corporal, masa ósea y grasa visceral"></canvas>
+                </div>
+                {{ bio.series|json_script:"am-bioimpedance-series-data" }}
+                <figcaption class="text-[11px] text-slate-500">
+                    Evolución histórica de Índice de Salud (0–100), Índice de Forma Física (0–100), Agua Corporal (%) y Nivel de Grasa Visceral.
+                </figcaption>
+            </figure>
+        {% else %}
+            <p class="text-xs text-slate-400 italic text-center py-4">
+                Aún no hay mediciones históricas de bioimpedancia registradas para graficar su evolución.
+            </p>
+        {% endif %}
+    </section>
+    {% endwith %}
 
     <!-- Gráficos y Telemetría Visual -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -439,6 +523,98 @@
                     beginAtZero: true,
                     grid: { drawOnChartArea: false },
                     title: { display: true, text: 'sRPE (UA)', font: { size: 11 } },
+                    ticks: { font: { size: 10 } },
+                },
+            },
+        },
+    });
+})();
+
+(() => {
+    const bioEl = document.getElementById('am-bioimpedance-series-data');
+    const canvas = document.getElementById('amBioimpedanceChart');
+    if (!bioEl || !canvas || typeof window.Chart === 'undefined') return;
+
+    let series = [];
+    try {
+        series = JSON.parse(bioEl.textContent || '[]');
+    } catch (_) {
+        series = [];
+    }
+    if (!Array.isArray(series) || series.length === 0) return;
+
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    new window.Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: series.map((r) => r.label || r.date || ''),
+            datasets: [
+                {
+                    label: 'Índice Salud (0-100)',
+                    data: series.map((r) => r.health_score),
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    spanGaps: true,
+                    yAxisID: 'yScore',
+                },
+                {
+                    label: 'Forma Física (0-100)',
+                    data: series.map((r) => r.fitness_score),
+                    borderColor: '#0284c7',
+                    backgroundColor: 'rgba(2, 132, 199, 0.10)',
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    spanGaps: true,
+                    yAxisID: 'yScore',
+                },
+                {
+                    label: 'Agua Corporal (%)',
+                    data: series.map((r) => r.water_percentage),
+                    borderColor: '#06b6d4',
+                    borderDash: [4, 3],
+                    borderWidth: 2,
+                    tension: 0.3,
+                    spanGaps: true,
+                    yAxisID: 'yScore',
+                },
+                {
+                    label: 'Grasa Visceral (niv.)',
+                    data: series.map((r) => r.visceral_fat_level),
+                    borderColor: '#e11d48',
+                    borderWidth: 2,
+                    tension: 0.3,
+                    spanGaps: true,
+                    yAxisID: 'yVisceral',
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: reduceMotion ? false : undefined,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                yScore: {
+                    type: 'linear',
+                    position: 'left',
+                    suggestedMin: 20,
+                    suggestedMax: 100,
+                    title: { display: true, text: 'Índice / Agua %', font: { size: 11 } },
+                    ticks: { font: { size: 10 } },
+                },
+                yVisceral: {
+                    type: 'linear',
+                    position: 'right',
+                    suggestedMin: 1,
+                    suggestedMax: 20,
+                    grid: { drawOnChartArea: false },
+                    title: { display: true, text: 'Grasa Visceral', font: { size: 11 } },
                     ticks: { font: { size: 10 } },
                 },
             },

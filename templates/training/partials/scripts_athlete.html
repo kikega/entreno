@@ -1,206 +1,381 @@
-{% comment %} Scripts Chart.js del panel deportista (evolución física y 1RM) {% endcomment %}
+{% comment %} Scripts Chart.js y validación accesible del panel deportista (evolución física, bioimpedancia y 1RM) {% endcomment %}
+{{ bioimpedance_chart_payload|json_script:"bioimpedance-chart-data" }}
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        const evoCanvas = document.getElementById('evolutionChart');
-        if (!evoCanvas) return;
-        const ctx = evoCanvas.getContext('2d');
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        const labels = {{ chart_labels|safe }};
-        const weights = {{ chart_weights|safe }};
-        const fats = {{ chart_fats|safe }};
-        const leans = {{ chart_leans|safe }};
-        const durations = {{ chart_durations|safe }};
+        // Leer datos de bioimpedancia de forma segura desde json_script
+        const bioDataEl = document.getElementById('bioimpedance-chart-data');
+        let bioPayload = null;
+        if (bioDataEl) {
+            try {
+                bioPayload = JSON.parse(bioDataEl.textContent || '{}');
+            } catch (_) {
+                bioPayload = null;
+            }
+        }
+
+        const labels = (bioPayload && Array.isArray(bioPayload.labels)) ? bioPayload.labels : {{ chart_labels|safe }};
+        const weights = (bioPayload && Array.isArray(bioPayload.weights)) ? bioPayload.weights : {{ chart_weights|safe }};
+        const fats = (bioPayload && Array.isArray(bioPayload.fats)) ? bioPayload.fats : {{ chart_fats|safe }};
+        const leans = (bioPayload && Array.isArray(bioPayload.leans)) ? bioPayload.leans : {{ chart_leans|safe }};
+        const waters = (bioPayload && Array.isArray(bioPayload.waters)) ? bioPayload.waters : [];
+        const bones = (bioPayload && Array.isArray(bioPayload.bones)) ? bioPayload.bones : [];
+        const viscerals = (bioPayload && Array.isArray(bioPayload.viscerals)) ? bioPayload.viscerals : [];
+        const durations = (bioPayload && Array.isArray(bioPayload.durations)) ? bioPayload.durations : {{ chart_durations|safe }};
 
         const hasData = labels && labels.length > 0;
 
-        // Calculamos el rango real de peso para ajustar el eje izquierdo con precisión sin que se aplane la línea
-        const validWeights = (weights || []).filter(function(v) { return v !== null && v !== undefined && v > 0; });
-        const minWeight = validWeights.length ? Math.floor(Math.min.apply(null, validWeights) - 3) : 50;
-        const maxWeight = validWeights.length ? Math.ceil(Math.max.apply(null, validWeights) + 3) : 95;
+        // ===== Gráfico 1: Evolución y Rendimiento Físico (Peso, Grasa, Magra, Agua y Duración) =====
+        const evoCanvas = document.getElementById('evolutionChart');
+        if (evoCanvas && typeof window.Chart !== 'undefined') {
+            const ctx = evoCanvas.getContext('2d');
 
-        const weightGradient = ctx.createLinearGradient(0, 0, 0, 360);
-        weightGradient.addColorStop(0, 'rgba(41, 132, 209, 0.18)');
-        weightGradient.addColorStop(1, 'rgba(41, 132, 209, 0.0)');
+            const validWeights = (weights || []).filter((v) => v !== null && v !== undefined && v > 0);
+            const minWeight = validWeights.length ? Math.floor(Math.min(...validWeights) - 3) : 50;
+            const maxWeight = validWeights.length ? Math.ceil(Math.max(...validWeights) + 3) : 95;
 
-        const chartData = {
-            labels: hasData ? labels : ['Sin datos registrados'],
-            datasets: [
-                {
-                    label: 'Peso (kg)',
-                    data: hasData ? weights : [null],
-                    borderColor: '#2984d1',
-                    backgroundColor: weightGradient,
-                    type: 'line',
-                    yAxisID: 'y',
-                    tension: 0.35,
-                    spanGaps: true,
-                    fill: true,
-                    borderWidth: 3,
-                    pointRadius: 4,
-                    pointHoverRadius: 6,
-                    pointBackgroundColor: '#2984d1',
-                    pointBorderColor: '#ffffff',
-                    pointBorderWidth: 2,
-                    order: 1
-                },
-                {
-                    label: 'Masa Grasa (%)',
-                    data: hasData ? fats : [null],
-                    borderColor: '#ea580c',
-                    backgroundColor: '#ea580c',
-                    type: 'line',
-                    yAxisID: 'y1',
-                    tension: 0.35,
-                    spanGaps: true,
-                    fill: false,
-                    borderWidth: 2,
-                    borderDash: [5, 4],
-                    pointRadius: 3,
-                    pointHoverRadius: 5,
-                    order: 2
-                },
-                {
-                    label: 'Masa Magra (%)',
-                    data: hasData ? leans : [null],
-                    borderColor: '#34a6f4',
-                    backgroundColor: '#34a6f4',
-                    type: 'line',
-                    yAxisID: 'y1',
-                    tension: 0.35,
-                    spanGaps: true,
-                    fill: false,
-                    borderWidth: 2,
-                    borderDash: [3, 3],
-                    pointRadius: 3,
-                    pointHoverRadius: 5,
-                    order: 3
-                },
-                {
-                    label: 'Duración (min)',
-                    data: hasData ? durations : [0],
-                    backgroundColor: 'rgba(184, 230, 254, 0.55)',
-                    borderColor: '#74d4ff',
-                    type: 'bar',
-                    yAxisID: 'y1',
-                    borderWidth: 1,
-                    maxBarThickness: 24,
-                    barPercentage: 0.65,
-                    categoryPercentage: 0.75,
-                    borderRadius: 6,
-                    order: 4
-                }
-            ]
-        };
+            const weightGradient = ctx.createLinearGradient(0, 0, 0, 360);
+            weightGradient.addColorStop(0, 'rgba(41, 132, 209, 0.18)');
+            weightGradient.addColorStop(1, 'rgba(41, 132, 209, 0.0)');
 
-        new Chart(ctx, {
-            data: chartData,
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                layout: {
-                    padding: { top: 8, right: 4, bottom: 0, left: 0 }
+            new Chart(ctx, {
+                data: {
+                    labels: hasData ? labels : ['Sin datos registrados'],
+                    datasets: [
+                        {
+                            label: 'Peso (kg)',
+                            data: hasData ? weights : [null],
+                            borderColor: '#2984d1',
+                            backgroundColor: weightGradient,
+                            type: 'line',
+                            yAxisID: 'y',
+                            tension: 0.35,
+                            spanGaps: true,
+                            fill: true,
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#2984d1',
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2,
+                            order: 1
+                        },
+                        {
+                            label: 'Masa Grasa (%)',
+                            data: hasData ? fats : [null],
+                            borderColor: '#ea580c',
+                            backgroundColor: '#ea580c',
+                            type: 'line',
+                            yAxisID: 'y1',
+                            tension: 0.35,
+                            spanGaps: true,
+                            fill: false,
+                            borderWidth: 2,
+                            borderDash: [5, 4],
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            order: 2
+                        },
+                        {
+                            label: 'Masa Magra (%)',
+                            data: hasData ? leans : [null],
+                            borderColor: '#34a6f4',
+                            backgroundColor: '#34a6f4',
+                            type: 'line',
+                            yAxisID: 'y1',
+                            tension: 0.35,
+                            spanGaps: true,
+                            fill: false,
+                            borderWidth: 2,
+                            borderDash: [3, 3],
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            order: 3
+                        },
+                        {
+                            label: 'Agua Corporal (%)',
+                            data: hasData ? waters : [null],
+                            borderColor: '#06b6d4',
+                            backgroundColor: '#06b6d4',
+                            type: 'line',
+                            yAxisID: 'y1',
+                            tension: 0.35,
+                            spanGaps: true,
+                            fill: false,
+                            borderWidth: 2.2,
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            order: 4
+                        },
+                        {
+                            label: 'Duración (min)',
+                            data: hasData ? durations : [0],
+                            backgroundColor: 'rgba(184, 230, 254, 0.55)',
+                            borderColor: '#74d4ff',
+                            type: 'bar',
+                            yAxisID: 'y1',
+                            borderWidth: 1,
+                            maxBarThickness: 24,
+                            barPercentage: 0.65,
+                            categoryPercentage: 0.75,
+                            borderRadius: 6,
+                            order: 5
+                        }
+                    ]
                 },
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-                    tooltip: {
-                        backgroundColor: '#0f172a',
-                        titleColor: '#ffffff',
-                        titleFont: { family: 'Montserrat', size: 12, weight: 'bold' },
-                        bodyFont: { family: 'Inter', size: 12 },
-                        padding: 12,
-                        cornerRadius: 10,
-                        borderColor: 'rgba(255,255,255,0.1)',
-                        borderWidth: 1,
-                        boxPadding: 5,
-                        callbacks: {
-                            label: function(context) {
-                                if (context.parsed.y === null || context.parsed.y === undefined) {
-                                    return null;
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: reduceMotion ? false : undefined,
+                    layout: { padding: { top: 8, right: 4, bottom: 0, left: 0 } },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#ffffff',
+                            titleFont: { family: 'Montserrat', size: 12, weight: 'bold' },
+                            bodyFont: { family: 'Inter', size: 12 },
+                            padding: 12,
+                            cornerRadius: 10,
+                            borderColor: 'rgba(255,255,255,0.1)',
+                            borderWidth: 1,
+                            boxPadding: 5,
+                            callbacks: {
+                                label: function(context) {
+                                    if (context.parsed.y === null || context.parsed.y === undefined) return null;
+                                    const label = context.dataset.label || '';
+                                    const unit = context.dataset.type === 'bar'
+                                        ? ' min'
+                                        : (label.includes('%') ? '%' : ' kg');
+                                    return label + ': ' + context.parsed.y + unit;
                                 }
-                                let label = context.dataset.label || '';
-                                const unit = context.dataset.type === 'bar'
-                                    ? ' min'
-                                    : (label.includes('%') ? '%' : ' kg');
-                                return label + ': ' + context.parsed.y + unit;
                             }
                         }
-                    }
-                },
-                scales: {
-                    y: {
-                        type: 'linear',
-                        display: true,
-                        position: 'left',
-                        grid: {
-                            color: '#f1f5f9'
-                        },
-                        border: {
-                            display: false
-                        },
-                        ticks: {
-                            font: { family: 'Inter', size: 11, weight: '500' },
-                            color: '#475569',
-                            padding: 6,
-                            callback: function(value) {
-                                return value + ' kg';
-                            }
-                        },
-                        suggestedMin: minWeight,
-                        suggestedMax: maxWeight
                     },
-                    y1: {
-                        type: 'linear',
-                        display: true,
-                        position: 'right',
-                        grid: {
-                            drawOnChartArea: false,
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            grid: { color: '#f1f5f9' },
+                            border: { display: false },
+                            ticks: {
+                                font: { family: 'Inter', size: 11, weight: '500' },
+                                color: '#475569',
+                                padding: 6,
+                                callback: (value) => value + ' kg'
+                            },
+                            suggestedMin: minWeight,
+                            suggestedMax: maxWeight
                         },
-                        border: {
-                            display: false
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: { drawOnChartArea: false },
+                            border: { display: false },
+                            ticks: {
+                                font: { family: 'Inter', size: 11, weight: '500' },
+                                color: '#64748b',
+                                padding: 6,
+                                callback: (value) => value + ' % / min'
+                            },
+                            beginAtZero: true,
+                            suggestedMax: 100
                         },
-                        ticks: {
-                            font: { family: 'Inter', size: 11, weight: '500' },
-                            color: '#64748b',
-                            padding: 6,
-                            callback: function(value) {
-                                return value + ' % / min';
+                        x: {
+                            grid: { display: false },
+                            border: { color: '#e2e8f0' },
+                            ticks: {
+                                font: { family: 'Inter', size: 11, weight: '500' },
+                                color: '#64748b',
+                                maxRotation: 0,
+                                autoSkip: true,
+                                maxTicksLimit: 8,
+                                padding: 6
                             }
-                        },
-                        beginAtZero: true,
-                        suggestedMax: 100
-                    },
-                    x: {
-                        grid: {
-                            display: false
-                        },
-                        border: {
-                            color: '#e2e8f0'
-                        },
-                        ticks: {
-                            font: { family: 'Inter', size: 11, weight: '500' },
-                            color: '#64748b',
-                            maxRotation: 0,
-                            autoSkip: true,
-                            maxTicksLimit: 8,
-                            padding: 6
                         }
                     }
                 }
-            }
-        });
+            });
+        }
+
+        // ===== Gráfico 2: Salud Estructural y Metabólica (Agua %, Masa Ósea kg, Nivel Visceral) =====
+        const bioHealthCanvas = document.getElementById('bioimpedanceHealthChart');
+        const hasAdvancedBia = [waters, bones, viscerals].some(
+            (arr) => Array.isArray(arr) && arr.some((v) => v !== null && v !== undefined)
+        );
+        if (bioHealthCanvas && typeof window.Chart !== 'undefined') {
+            const validBones = (bones || []).filter((v) => v !== null && v !== undefined);
+            const minBone = validBones.length ? Math.max(0.5, Math.floor((Math.min(...validBones) - 0.4) * 10) / 10) : 1.5;
+            const maxBone = validBones.length ? Math.ceil((Math.max(...validBones) + 0.4) * 10) / 10 : 4.5;
+
+            new Chart(bioHealthCanvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: hasData && hasAdvancedBia ? labels : ['Registra agua, esqueleto y grasa visceral'],
+                    datasets: [
+                        {
+                            label: 'Agua Corporal (%)',
+                            data: hasData ? waters : [null],
+                            borderColor: '#06b6d4',
+                            backgroundColor: 'rgba(6, 182, 212, 0.12)',
+                            yAxisID: 'yWater',
+                            tension: 0.3,
+                            spanGaps: true,
+                            fill: true,
+                            borderWidth: 2.5,
+                            pointRadius: 3.5,
+                            pointHoverRadius: 6
+                        },
+                        {
+                            label: 'Masa Ósea / Esqueleto (kg)',
+                            data: hasData ? bones : [null],
+                            borderColor: '#6366f1',
+                            backgroundColor: '#6366f1',
+                            yAxisID: 'yBone',
+                            tension: 0.3,
+                            spanGaps: true,
+                            fill: false,
+                            borderWidth: 2.5,
+                            pointRadius: 3.5,
+                            pointHoverRadius: 6
+                        },
+                        {
+                            label: 'Grasa Visceral (nivel)',
+                            data: hasData ? viscerals : [null],
+                            borderColor: '#e11d48',
+                            backgroundColor: '#e11d48',
+                            yAxisID: 'yVisceral',
+                            tension: 0.3,
+                            spanGaps: true,
+                            fill: false,
+                            borderWidth: 2.5,
+                            borderDash: [4, 3],
+                            pointRadius: 3.5,
+                            pointHoverRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: reduceMotion ? false : undefined,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                boxWidth: 8,
+                                padding: 14,
+                                font: { family: 'Inter', size: 11, weight: '600' },
+                                color: '#475569'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#ffffff',
+                            bodyFont: { family: 'Inter', size: 12 },
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    if (context.parsed.y === null || context.parsed.y === undefined) return null;
+                                    const lbl = context.dataset.label || '';
+                                    if (lbl.includes('%')) return lbl + ': ' + context.parsed.y + '%';
+                                    if (lbl.includes('kg')) return lbl + ': ' + context.parsed.y + ' kg';
+                                    return lbl + ': ' + context.parsed.y + ' niv.';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        yWater: {
+                            type: 'linear',
+                            position: 'left',
+                            suggestedMin: 35,
+                            suggestedMax: 72,
+                            grid: { color: '#f1f5f9' },
+                            border: { display: false },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#0891b2',
+                                callback: (v) => v + '%'
+                            }
+                        },
+                        yBone: {
+                            type: 'linear',
+                            position: 'right',
+                            suggestedMin: minBone,
+                            suggestedMax: maxBone,
+                            grid: { drawOnChartArea: false },
+                            border: { display: false },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#4f46e5',
+                                callback: (v) => v + ' kg'
+                            }
+                        },
+                        yVisceral: {
+                            type: 'linear',
+                            position: 'right',
+                            suggestedMin: 1,
+                            suggestedMax: 20,
+                            grid: { drawOnChartArea: false },
+                            border: { display: false },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#e11d48',
+                                callback: (v) => 'Niv ' + v
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            border: { color: '#e2e8f0' },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#64748b',
+                                maxRotation: 0,
+                                autoSkip: true,
+                                maxTicksLimit: 8
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ===== Validación accesible tras interacción en formulario de bioimpedancia =====
+        const bioForm = document.getElementById('bioimpedance-log-form');
+        if (bioForm) {
+            const syncAria = (el) => {
+                if (!el.matches || !el.matches('input, select, textarea')) return;
+                const invalid = el.matches(':user-invalid');
+                el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+            };
+            bioForm.querySelectorAll('input, select, textarea').forEach((el) => {
+                el.setAttribute('aria-invalid', 'false');
+            });
+            bioForm.addEventListener('blur', (e) => syncAria(e.target), true);
+            bioForm.addEventListener('input', (e) => {
+                if (e.target.getAttribute('aria-invalid') === 'true') syncAria(e.target);
+            });
+            bioForm.addEventListener('invalid', (e) => {
+                e.target.setAttribute('aria-invalid', 'true');
+            }, true);
+        }
     });
 
     // ===== Gráfico de Evolución de Fuerza (1RM estimado) =====
     (function() {
         const rmCanvas = document.getElementById('rmChart');
-        if (!rmCanvas) return;
+        if (!rmCanvas || typeof window.Chart === 'undefined') return;
 
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const names = {{ rm_chart_labels|safe }};
         const data = {{ rm_chart_data|safe }};
         const colorList = ['#2984d1', '#0d9488', '#ea580c', '#7c3aed', '#e11d48', '#0284c7', '#d97706'];
@@ -238,13 +413,9 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                layout: {
-                    padding: { top: 8, right: 8, bottom: 0, left: 0 }
-                },
-                interaction: {
-                    mode: 'index',
-                    intersect: false
-                },
+                animation: reduceMotion ? false : undefined,
+                layout: { padding: { top: 8, right: 8, bottom: 0, left: 0 } },
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: {
                         position: 'bottom',
@@ -281,9 +452,7 @@
                             font: { family: 'Inter', size: 11, weight: '500' },
                             color: '#64748b',
                             padding: 6,
-                            callback: function(value) {
-                                return value + ' kg';
-                            }
+                            callback: (value) => value + ' kg'
                         }
                     },
                     x: {

@@ -1,8 +1,8 @@
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from django.utils import timezone
 from django.db.models import Sum, Avg, F
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple, List
 
 def calculate_1rm_brzycki(weight_kg: float, reps: int) -> float:
     """
@@ -219,11 +219,14 @@ def get_athlete_sport_metrics(athlete_profile) -> Dict[str, Any]:
         if e_name not in max_1rm_records or est_1rm > max_1rm_records[e_name]:
             max_1rm_records[e_name] = est_1rm
 
+    bioimpedance = analyze_bioimpedance(athlete_profile, max_1rm_records=max_1rm_records)
+
     return {
         'acwr': acwr_data,
         'completed_sessions': completed_sessions,
         'total_volume_kg': round(total_volume_kg, 1),
         'max_1rm_records': max_1rm_records,
+        'bioimpedance': bioimpedance,
         'sport': athlete_profile.get_sport_display(),
         'experience_level': athlete_profile.get_experience_level_display(),
         'training_goal': athlete_profile.get_training_goal_display(),
@@ -525,6 +528,7 @@ def build_am_visual_dashboard(athlete_profile) -> Dict[str, Any]:
     return {
         'metrics': sport_metrics,
         'acwr': sport_metrics['acwr'],
+        'bioimpedance': sport_metrics['bioimpedance'],
         'total_sessions': total_sessions_count,
         'avg_srpe': avg_srpe,
         'green_readiness_pct': green_readiness_pct,
@@ -538,5 +542,787 @@ def build_am_visual_dashboard(athlete_profile) -> Dict[str, Any]:
         'pr_table': pr_table,
         'active_macrocycle': active_macrocycle,
         'macrocycle_adherence': macrocycle_adherence,
+    }
+
+
+# ==============================================================================
+# MOTOR DE ANÁLISIS ESTADÍSTICO DE BIOIMPEDANCIA (SALUD Y FORMA FÍSICA)
+# ==============================================================================
+
+_MONTH_LABELS_ES = [
+    'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+    'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+]
+
+
+def _safe_float(val) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _bone_mass_reference_band(weight_kg: Optional[float]) -> Tuple[float, float]:
+    """
+    Devuelve el rango clínico de referencia de masa ósea (kg) ajustado por peso corporal
+    según bandas estándar de bioimpedancia (Tanita / BIA clínica).
+    """
+    if weight_kg is None or weight_kg <= 0:
+        return (2.3, 3.6)
+    if weight_kg < 50.0:
+        return (1.8, 2.6)
+    if weight_kg <= 75.0:
+        return (2.3, 3.4)
+    return (2.9, 4.3)
+
+
+def _linear_slope_per_week(points: List[Tuple[date, float]]) -> Optional[float]:
+    """
+    Calcula la pendiente lineal por mínimos cuadrados ordinarios (OLS) expresada en
+    unidades por semana (7 días). Devuelve None si hay menos de 2 fechas distintas.
+    """
+    if len(points) < 2:
+        return None
+    t0 = points[0][0]
+    xs = [(dt - t0).days / 7.0 for dt, _ in points]
+    ys = [v for _, v in points]
+    if xs[-1] - xs[0] <= 0:
+        return None
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom <= 1e-12:
+        return None
+    numer = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    return round(numer / denom, 2)
+
+
+def _metric_series_stats(points: List[Tuple[date, float]]) -> Dict[str, Any]:
+    """
+    Calcula estadísticas descriptivas y longitudinales sobre una serie cronológica
+    de mediciones (media, mín, máx, desviación estándar poblacional, deltas y pendiente semanal).
+    """
+    if not points:
+        return {
+            'count': 0,
+            'latest': None,
+            'previous': None,
+            'min': None,
+            'max': None,
+            'mean': None,
+            'std_dev': None,
+            'delta_last': None,
+            'delta_total': None,
+            'slope_per_week': None,
+        }
+    vals = [v for _, v in points]
+    n = len(vals)
+    mean_v = sum(vals) / n
+    std_v = math.sqrt(sum((v - mean_v) ** 2 for v in vals) / n) if n >= 2 else 0.0
+    latest = vals[-1]
+    previous = vals[-2] if n >= 2 else None
+    delta_last = round(latest - previous, 2) if previous is not None else None
+    delta_total = round(latest - vals[0], 2) if n >= 2 else None
+    return {
+        'count': n,
+        'latest': round(latest, 2),
+        'previous': round(previous, 2) if previous is not None else None,
+        'min': round(min(vals), 2),
+        'max': round(max(vals), 2),
+        'mean': round(mean_v, 2),
+        'std_dev': round(std_v, 2),
+        'delta_last': delta_last,
+        'delta_total': delta_total,
+        'slope_per_week': _linear_slope_per_week(points),
+    }
+
+
+def _score_visceral_fat(val: Optional[float]) -> Dict[str, Any]:
+    if val is None:
+        return {
+            'score': None,
+            'status': 'sin_datos',
+            'status_label': 'Sin datos',
+            'color': 'slate',
+            'reference_range': '1 – 9 óptimo',
+        }
+    if val <= 9.0:
+        score = 100.0 if val <= 7.0 else (95.0 if val <= 8.0 else 90.0)
+        return {
+            'score': score,
+            'status': 'optimo',
+            'status_label': 'Óptimo · Riesgo bajo',
+            'color': 'emerald',
+            'reference_range': '1 – 9 óptimo',
+        }
+    if val <= 12.0:
+        score = round(85.0 - ((val - 10.0) / 2.0) * 10.0, 1)
+        return {
+            'score': score,
+            'status': 'aceptable',
+            'status_label': 'Aceptable · Límite superior',
+            'color': 'sky',
+            'reference_range': '1 – 9 óptimo',
+        }
+    if val <= 15.0:
+        score = round(60.0 - ((val - 13.0) / 2.0) * 15.0, 1)
+        return {
+            'score': score,
+            'status': 'precaucion',
+            'status_label': 'Elevado · Vigilar salud metabólica',
+            'color': 'amber',
+            'reference_range': '1 – 9 óptimo',
+        }
+    score = max(15.0, round(40.0 - (val - 16.0) * 2.5, 1))
+    return {
+        'score': score,
+        'status': 'alerta',
+        'status_label': 'Muy elevado · Riesgo alto',
+        'color': 'rose',
+        'reference_range': '1 – 9 óptimo',
+    }
+
+
+def _score_water_percentage(val: Optional[float]) -> Dict[str, Any]:
+    if val is None:
+        return {
+            'score': None,
+            'status': 'sin_datos',
+            'status_label': 'Sin datos',
+            'color': 'slate',
+            'reference_range': '50% – 65% óptimo',
+        }
+    if 55.0 <= val <= 65.0:
+        return {
+            'score': 100.0,
+            'status': 'optimo',
+            'status_label': 'Hidratación óptima',
+            'color': 'emerald',
+            'reference_range': '50% – 65% óptimo',
+        }
+    if 50.0 <= val < 55.0:
+        return {
+            'score': 88.0,
+            'status': 'optimo',
+            'status_label': 'Hidratación saludable',
+            'color': 'emerald',
+            'reference_range': '50% – 65% óptimo',
+        }
+    if 65.0 < val <= 68.0:
+        return {
+            'score': 86.0,
+            'status': 'aceptable',
+            'status_label': 'Alta · Perfil atlético',
+            'color': 'sky',
+            'reference_range': '50% – 65% óptimo',
+        }
+    if 45.0 <= val < 50.0:
+        return {
+            'score': 58.0,
+            'status': 'precaucion',
+            'status_label': 'Hidratación baja',
+            'color': 'amber',
+            'reference_range': '50% – 65% óptimo',
+        }
+    if val > 68.0:
+        return {
+            'score': 68.0,
+            'status': 'precaucion',
+            'status_label': 'Muy alta · Vigilar retención',
+            'color': 'amber',
+            'reference_range': '50% – 65% óptimo',
+        }
+    return {
+        'score': 28.0,
+        'status': 'alerta',
+        'status_label': 'Deshidratación · Alerta',
+        'color': 'rose',
+        'reference_range': '50% – 65% óptimo',
+    }
+
+
+def _score_fat_percentage(val: Optional[float]) -> Dict[str, Any]:
+    if val is None:
+        return {
+            'score': None,
+            'status': 'sin_datos',
+            'status_label': 'Sin datos',
+            'color': 'slate',
+            'reference_range': '8% – 18% atlético',
+        }
+    if 8.0 <= val <= 18.0:
+        return {
+            'score': 100.0,
+            'status': 'optimo',
+            'status_label': 'Atlético / Óptimo',
+            'color': 'emerald',
+            'reference_range': '8% – 18% atlético',
+        }
+    if 6.0 <= val < 8.0 or 18.0 < val <= 22.0:
+        return {
+            'score': 85.0,
+            'status': 'aceptable',
+            'status_label': 'Saludable / Fitness',
+            'color': 'sky',
+            'reference_range': '8% – 18% atlético',
+        }
+    if val < 6.0:
+        return {
+            'score': 65.0,
+            'status': 'precaucion',
+            'status_label': 'Grasa esencial muy baja',
+            'color': 'amber',
+            'reference_range': '8% – 18% atlético',
+        }
+    if 22.0 < val <= 26.0:
+        return {
+            'score': 65.0,
+            'status': 'precaucion',
+            'status_label': 'Moderadamente elevada',
+            'color': 'amber',
+            'reference_range': '8% – 18% atlético',
+        }
+    if 26.0 < val <= 30.0:
+        return {
+            'score': 45.0,
+            'status': 'precaucion',
+            'status_label': 'Elevada · Sobrepeso lipídico',
+            'color': 'amber',
+            'reference_range': '8% – 18% atlético',
+        }
+    return {
+        'score': 25.0,
+        'status': 'alerta',
+        'status_label': 'Alta · Riesgo metabólico',
+        'color': 'rose',
+        'reference_range': '8% – 18% atlético',
+    }
+
+
+def _score_lean_mass(val: Optional[float], ffmi: Optional[float] = None) -> Dict[str, Any]:
+    if val is None:
+        return {
+            'score': None,
+            'status': 'sin_datos',
+            'status_label': 'Sin datos',
+            'color': 'slate',
+            'reference_range': '≥ 75% atlético',
+        }
+    if val >= 78.0:
+        base_score = 100.0
+        status = 'optimo'
+        label = 'Alta · Desarrollo atlético'
+        color = 'emerald'
+    elif val >= 70.0:
+        base_score = 86.0
+        status = 'aceptable'
+        label = 'Saludable / Sólida'
+        color = 'sky'
+    elif val >= 62.0:
+        base_score = 65.0
+        status = 'precaucion'
+        label = 'Mejorable'
+        color = 'amber'
+    else:
+        base_score = 42.0
+        status = 'alerta'
+        label = 'Baja · Priorizar fuerza'
+        color = 'rose'
+
+    if ffmi is not None and ffmi >= 20.0:
+        base_score = min(100.0, base_score + 5.0)
+
+    return {
+        'score': base_score,
+        'status': status,
+        'status_label': label,
+        'color': color,
+        'reference_range': '≥ 75% atlético',
+    }
+
+
+def _score_bone_mass(val: Optional[float], weight_kg: Optional[float]) -> Dict[str, Any]:
+    low_ref, high_ref = _bone_mass_reference_band(weight_kg)
+    ref_text = f'{low_ref:.1f} – {high_ref:.1f} kg'
+    if val is None:
+        return {
+            'score': None,
+            'status': 'sin_datos',
+            'status_label': 'Sin datos',
+            'color': 'slate',
+            'reference_range': ref_text,
+            'low_ref': low_ref,
+            'high_ref': high_ref,
+        }
+    if val > high_ref:
+        return {
+            'score': 100.0,
+            'status': 'optimo',
+            'status_label': 'Estructura ósea robusta',
+            'color': 'emerald',
+            'reference_range': ref_text,
+            'low_ref': low_ref,
+            'high_ref': high_ref,
+        }
+    if val >= low_ref:
+        return {
+            'score': 96.0,
+            'status': 'optimo',
+            'status_label': 'Densidad ósea óptima',
+            'color': 'emerald',
+            'reference_range': ref_text,
+            'low_ref': low_ref,
+            'high_ref': high_ref,
+        }
+    if val >= low_ref * 0.85:
+        return {
+            'score': 68.0,
+            'status': 'precaucion',
+            'status_label': 'Ligeramente baja',
+            'color': 'amber',
+            'reference_range': ref_text,
+            'low_ref': low_ref,
+            'high_ref': high_ref,
+        }
+    return {
+        'score': 38.0,
+        'status': 'alerta',
+        'status_label': 'Masa ósea baja',
+        'color': 'rose',
+        'reference_range': ref_text,
+        'low_ref': low_ref,
+        'high_ref': high_ref,
+    }
+
+
+def _weighted_score(scores: Dict[str, Optional[float]], weights: Dict[str, float]) -> Optional[float]:
+    """Calcula una media ponderada re-normalizando automáticamente los pesos disponibles."""
+    total_weight = 0.0
+    weighted_sum = 0.0
+    for key, w in weights.items():
+        val = scores.get(key)
+        if val is not None:
+            weighted_sum += val * w
+            total_weight += w
+    if total_weight <= 0:
+        return None
+    return round(weighted_sum / total_weight, 1)
+
+
+def _classify_bmi(bmi: Optional[float]) -> str:
+    if bmi is None:
+        return 'Sin datos'
+    if bmi < 18.5:
+        return 'Bajo peso'
+    if bmi < 25.0:
+        return 'Normopeso'
+    if bmi < 30.0:
+        return 'Sobrepeso'
+    return 'Obesidad'
+
+
+def _classify_ffmi(ffmi: Optional[float]) -> str:
+    if ffmi is None:
+        return 'Sin datos'
+    if ffmi < 17.5:
+        return 'Bajo'
+    if ffmi < 20.0:
+        return 'Medio'
+    if ffmi < 22.5:
+        return 'Atlético'
+    return 'Alto / Élite'
+
+
+def _classify_overall_score(score: Optional[float]) -> Tuple[str, str]:
+    if score is None:
+        return ('Sin datos de bioimpedancia', 'slate')
+    if score >= 85.0:
+        return ('Óptimo / Élite', 'emerald')
+    if score >= 70.0:
+        return ('Bueno / Saludable', 'sky')
+    if score >= 55.0:
+        return ('Mejorable', 'amber')
+    return ('Requiere Atención', 'rose')
+
+
+def analyze_bioimpedance(
+    athlete_profile,
+    max_1rm_records: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """
+    Motor de análisis estadístico de bioimpedancia corporal para forma física y salud.
+    Integra peso, altura, % grasa, % masa magra, % agua corporal, masa ósea (esqueleto en kg)
+    y nivel de grasa visceral para calcular:
+      - Snapshot actual e índices derivados (IMC, FFMI, agua en L, hidratación FFM,
+        % masa ósea, ratios músculo/grasa y músculo/hueso, fuerza relativa por kg magro).
+      - Clasificación clínica por parámetro y semáforo.
+      - Índices compuestos ponderados (0–100): Salud Metabólica y Estructural,
+        Forma Física Atlética e Índice Global (con re-normalización automática).
+      - Estadísticas longitudinales (media, mín/máx, σ, deltas y tendencia lineal semanal).
+      - Serie cronológica lista para gráficos y exportación CSV.
+      - Alertas automáticas clínicas y deportivas.
+    """
+    logs = list(athlete_profile.progress_logs.all().order_by('date'))
+
+    # Series por métrica (solo puntos no nulos)
+    pts_weight: List[Tuple[date, float]] = []
+    pts_fat: List[Tuple[date, float]] = []
+    pts_lean: List[Tuple[date, float]] = []
+    pts_water: List[Tuple[date, float]] = []
+    pts_bone: List[Tuple[date, float]] = []
+    pts_visceral: List[Tuple[date, float]] = []
+
+    height_cm = _safe_float(athlete_profile.height)
+    height_m = (height_cm / 100.0) if (height_cm and height_cm > 0) else None
+
+    health_weights = {'visceral': 0.40, 'water': 0.25, 'bone': 0.20, 'fat': 0.15}
+    fitness_weights = {'lean': 0.40, 'fat': 0.30, 'water': 0.20, 'bone': 0.10}
+
+    series: List[Dict[str, Any]] = []
+    for log in logs:
+        w = _safe_float(log.weight)
+        f = _safe_float(log.fat_percentage)
+        l_pct = _safe_float(log.lean_mass_percentage)
+        wat = _safe_float(log.water_percentage)
+        b = _safe_float(log.bone_mass_kg)
+        visc = _safe_float(log.visceral_fat_level)
+
+        if w is not None:
+            pts_weight.append((log.date, w))
+        if f is not None:
+            pts_fat.append((log.date, f))
+        if l_pct is not None:
+            pts_lean.append((log.date, l_pct))
+        if wat is not None:
+            pts_water.append((log.date, wat))
+        if b is not None:
+            pts_bone.append((log.date, b))
+        if visc is not None:
+            pts_visceral.append((log.date, visc))
+
+        # Calcular índices derivados e scores históricos para cada fecha
+        row_bmi = round(w / (height_m ** 2), 1) if (w and height_m) else None
+        row_fat_kg = round(w * (f / 100.0), 2) if (w and f is not None) else None
+        row_lean_kg = (
+            round(w * (l_pct / 100.0), 2)
+            if (w and l_pct is not None)
+            else (round(w - row_fat_kg, 2) if (w and row_fat_kg is not None) else None)
+        )
+        row_ffmi = round(row_lean_kg / (height_m ** 2), 1) if (row_lean_kg and height_m) else None
+        row_water_l = round(w * (wat / 100.0), 2) if (w and wat is not None) else None
+        row_bone_pct = round((b / w) * 100.0, 2) if (w and b is not None and w > 0) else None
+
+        row_scores = {
+            'visceral': _score_visceral_fat(visc)['score'],
+            'water': _score_water_percentage(wat)['score'],
+            'fat': _score_fat_percentage(f)['score'],
+            'lean': _score_lean_mass(l_pct, row_ffmi)['score'],
+            'bone': _score_bone_mass(b, w)['score'],
+        }
+        row_health = _weighted_score(row_scores, health_weights)
+        row_fitness = _weighted_score(row_scores, fitness_weights)
+
+        series.append({
+            'date': log.date.strftime('%Y-%m-%d'),
+            'label': f"{log.date.day} {_MONTH_LABELS_ES[log.date.month - 1]}",
+            'weight': round(w, 2) if w is not None else None,
+            'bmi': row_bmi,
+            'fat_percentage': round(f, 2) if f is not None else None,
+            'fat_mass_kg': row_fat_kg,
+            'lean_mass_percentage': round(l_pct, 2) if l_pct is not None else None,
+            'lean_mass_kg': row_lean_kg,
+            'ffmi': row_ffmi,
+            'water_percentage': round(wat, 2) if wat is not None else None,
+            'water_liters': row_water_l,
+            'bone_mass_kg': round(b, 2) if b is not None else None,
+            'bone_mass_percentage': row_bone_pct,
+            'visceral_fat_level': round(visc, 1) if visc is not None else None,
+            'health_score': row_health,
+            'fitness_score': row_fitness,
+        })
+
+    # Snapshot actual: último valor registrado en logs, con fallback al perfil del atleta
+    weight_kg = pts_weight[-1][1] if pts_weight else _safe_float(athlete_profile.weight)
+    fat_pct = pts_fat[-1][1] if pts_fat else _safe_float(athlete_profile.fat_percentage)
+    lean_pct = pts_lean[-1][1] if pts_lean else _safe_float(athlete_profile.lean_mass_percentage)
+    water_pct = pts_water[-1][1] if pts_water else _safe_float(athlete_profile.water_percentage)
+    bone_kg = pts_bone[-1][1] if pts_bone else _safe_float(athlete_profile.bone_mass_kg)
+    visceral_lvl = pts_visceral[-1][1] if pts_visceral else _safe_float(athlete_profile.visceral_fat_level)
+
+    # Cálculos derivados del snapshot actual
+    bmi = round(weight_kg / (height_m ** 2), 1) if (weight_kg and height_m) else None
+    fat_mass_kg = round(weight_kg * (fat_pct / 100.0), 2) if (weight_kg and fat_pct is not None) else None
+    if weight_kg and lean_pct is not None:
+        lean_mass_kg = round(weight_kg * (lean_pct / 100.0), 2)
+    elif weight_kg and fat_mass_kg is not None:
+        lean_mass_kg = round(weight_kg - fat_mass_kg, 2)
+    else:
+        lean_mass_kg = None
+
+    ffmi = round(lean_mass_kg / (height_m ** 2), 1) if (lean_mass_kg and height_m) else None
+    ffmi_normalized = round(ffmi + 6.1 * (1.8 - height_m), 1) if (ffmi is not None and height_m) else None
+    water_liters = round(weight_kg * (water_pct / 100.0), 2) if (weight_kg and water_pct is not None) else None
+
+    ffm_kg_for_hydration = (
+        (weight_kg - fat_mass_kg)
+        if (weight_kg and fat_mass_kg is not None and weight_kg > fat_mass_kg)
+        else lean_mass_kg
+    )
+    lean_hydration_ratio = (
+        round((water_liters / ffm_kg_for_hydration) * 100.0, 1)
+        if (water_liters is not None and ffm_kg_for_hydration and ffm_kg_for_hydration > 0)
+        else None
+    )
+    bone_mass_percentage = (
+        round((bone_kg / weight_kg) * 100.0, 2)
+        if (bone_kg is not None and weight_kg and weight_kg > 0)
+        else None
+    )
+    muscle_to_fat_ratio = (
+        round(lean_mass_kg / fat_mass_kg, 2)
+        if (lean_mass_kg is not None and fat_mass_kg and fat_mass_kg > 0)
+        else None
+    )
+    muscle_to_bone_ratio = (
+        round(lean_mass_kg / bone_kg, 2)
+        if (lean_mass_kg is not None and bone_kg and bone_kg > 0)
+        else None
+    )
+
+    best_1rm = max(max_1rm_records.values(), default=0.0) if max_1rm_records else 0.0
+    relative_strength_per_lean_kg = (
+        round(best_1rm / lean_mass_kg, 2)
+        if (best_1rm > 0 and lean_mass_kg and lean_mass_kg > 0)
+        else None
+    )
+
+    # Clasificación y puntuación individual por parámetro
+    fat_eval = _score_fat_percentage(fat_pct)
+    lean_eval = _score_lean_mass(lean_pct, ffmi)
+    water_eval = _score_water_percentage(water_pct)
+    bone_eval = _score_bone_mass(bone_kg, weight_kg)
+    visceral_eval = _score_visceral_fat(visceral_lvl)
+
+    param_scores = {
+        'fat': fat_eval['score'],
+        'lean': lean_eval['score'],
+        'water': water_eval['score'],
+        'bone': bone_eval['score'],
+        'visceral': visceral_eval['score'],
+    }
+    recorded_params_count = sum(1 for v in param_scores.values() if v is not None)
+    data_completeness_pct = int(round((recorded_params_count / 5.0) * 100))
+
+    health_score = _weighted_score(param_scores, health_weights)
+    fitness_score = _weighted_score(param_scores, fitness_weights)
+    if health_score is not None and fitness_score is not None:
+        overall_score = round((health_score + fitness_score) / 2.0, 1)
+    else:
+        overall_score = health_score if health_score is not None else fitness_score
+
+    overall_label, overall_color = _classify_overall_score(overall_score)
+    health_label, health_color = _classify_overall_score(health_score)
+    fitness_label, fitness_color = _classify_overall_score(fitness_score)
+
+    # Estadísticas longitudinales
+    trends = {
+        'weight': _metric_series_stats(pts_weight),
+        'fat_percentage': _metric_series_stats(pts_fat),
+        'lean_mass_percentage': _metric_series_stats(pts_lean),
+        'water_percentage': _metric_series_stats(pts_water),
+        'bone_mass_kg': _metric_series_stats(pts_bone),
+        'visceral_fat_level': _metric_series_stats(pts_visceral),
+    }
+
+    # Alertas clínicas y deportivas automáticas
+    alerts: List[Dict[str, str]] = []
+    if water_pct is not None and water_pct < 45.0:
+        alerts.append({
+            'level': 'rose',
+            'title': 'Alerta de deshidratación severa',
+            'message': f'Agua corporal en {water_pct:.1f}% (< 45%). Prioriza reposición hídrica y electrolitos antes de cargas intensas.',
+        })
+    elif water_pct is not None and water_pct < 50.0:
+        alerts.append({
+            'level': 'amber',
+            'title': 'Hidratación por debajo del rango óptimo',
+            'message': f'Agua corporal en {water_pct:.1f}% (óptimo 50–65%). Incrementa ingesta de agua para sostener rendimiento y recuperación.',
+        })
+    elif trends['water_percentage']['delta_last'] is not None and trends['water_percentage']['delta_last'] <= -2.0:
+        alerts.append({
+            'level': 'amber',
+            'title': 'Caída rápida de hidratación',
+            'message': f"El agua corporal descendió {abs(trends['water_percentage']['delta_last']):.1f}% respecto a la última medición.",
+        })
+
+    if visceral_lvl is not None and visceral_lvl >= 16.0:
+        alerts.append({
+            'level': 'rose',
+            'title': 'Grasa visceral en zona de alto riesgo',
+            'message': f'Nivel visceral {visceral_lvl:.1f} (≥ 16). Priorizar déficit calórico controlado, trabajo aeróbico y control clínico.',
+        })
+    elif visceral_lvl is not None and visceral_lvl >= 13.0:
+        alerts.append({
+            'level': 'amber',
+            'title': 'Grasa visceral elevada',
+            'message': f'Nivel visceral {visceral_lvl:.1f} (óptimo 1–9). Conviene reforzar acondicionamiento metabólico y calidad nutricional.',
+        })
+
+    low_bone_ref = bone_eval['low_ref']
+    if bone_kg is not None and bone_kg < low_bone_ref:
+        alerts.append({
+            'level': 'amber' if bone_kg >= low_bone_ref * 0.85 else 'rose',
+            'title': 'Masa ósea por debajo del rango esperado',
+            'message': f'Esqueleto en {bone_kg:.2f} kg (referencia {bone_eval["reference_range"]} para tu peso). Refuerza fuerza con carga axial y revisa aporte de calcio y vitamina D.',
+        })
+
+    if (
+        trends['weight']['delta_last'] is not None
+        and trends['water_percentage']['delta_last'] is not None
+        and trends['weight']['delta_last'] <= -0.8
+        and trends['water_percentage']['delta_last'] <= -1.5
+    ):
+        alerts.append({
+            'level': 'sky',
+            'title': 'Descenso de peso asociado a pérdida hídrica',
+            'message': (
+                f"Bajaste {abs(trends['weight']['delta_last']):.1f} kg mientras el agua cayó "
+                f"{abs(trends['water_percentage']['delta_last']):.1f}%. Gran parte de la variación puede ser deshidratación temporal."
+            ),
+        })
+
+    if (
+        trends['fat_percentage']['delta_last'] is not None
+        and trends['lean_mass_percentage']['delta_last'] is not None
+        and trends['fat_percentage']['delta_last'] < 0
+        and trends['lean_mass_percentage']['delta_last'] >= 0
+        and (water_pct is None or water_pct >= 50.0)
+    ):
+        alerts.append({
+            'level': 'emerald',
+            'title': 'Recomposición corporal positiva',
+            'message': (
+                f"Reducción de grasa ({trends['fat_percentage']['delta_last']:+.1f}%) con masa magra "
+                f"({trends['lean_mass_percentage']['delta_last']:+.1f}%) y estado hídrico favorable."
+            ),
+        })
+
+    if lean_hydration_ratio is not None and (lean_hydration_ratio < 68.0 or lean_hydration_ratio > 78.0):
+        alerts.append({
+            'level': 'amber',
+            'title': 'Ratio de hidratación de masa magra atípico',
+            'message': f'Hidratación de FFM en {lean_hydration_ratio:.1f}% (fisiológico 68–76%). Realiza las mediciones siempre en condiciones estandarizadas (ayunas).',
+        })
+
+    def _delta_direction(delta: Optional[float], lower_is_better: bool = False) -> Optional[str]:
+        if delta is None or abs(delta) < 0.05:
+            return 'estable' if delta is not None else None
+        if lower_is_better:
+            return 'mejorando' if delta < 0 else 'empeorando'
+        return 'mejorando' if delta > 0 else 'empeorando'
+
+    status_cards = {
+        'fat': {
+            'label': 'Grasa Corporal',
+            'value': round(fat_pct, 1) if fat_pct is not None else None,
+            'unit': '%',
+            'secondary_text': f'{fat_mass_kg:.1f} kg de grasa' if fat_mass_kg is not None else 'Sin peso base',
+            'delta': trends['fat_percentage']['delta_last'],
+            'delta_direction': _delta_direction(trends['fat_percentage']['delta_last'], lower_is_better=True),
+            **fat_eval,
+        },
+        'lean': {
+            'label': 'Masa Magra / Músculo',
+            'value': round(lean_pct, 1) if lean_pct is not None else None,
+            'unit': '%',
+            'secondary_text': (
+                f'{lean_mass_kg:.1f} kg · FFMI {ffmi:.1f}'
+                if (lean_mass_kg is not None and ffmi is not None)
+                else (f'{lean_mass_kg:.1f} kg magros' if lean_mass_kg is not None else 'Sin peso base')
+            ),
+            'delta': trends['lean_mass_percentage']['delta_last'],
+            'delta_direction': _delta_direction(trends['lean_mass_percentage']['delta_last'], lower_is_better=False),
+            **lean_eval,
+        },
+        'water': {
+            'label': 'Agua Corporal',
+            'value': round(water_pct, 1) if water_pct is not None else None,
+            'unit': '%',
+            'secondary_text': (
+                f'{water_liters:.1f} L · FFM {lean_hydration_ratio:.0f}%'
+                if (water_liters is not None and lean_hydration_ratio is not None)
+                else (f'{water_liters:.1f} L totales' if water_liters is not None else 'Hidratación corporal')
+            ),
+            'delta': trends['water_percentage']['delta_last'],
+            'delta_direction': _delta_direction(trends['water_percentage']['delta_last'], lower_is_better=False),
+            **water_eval,
+        },
+        'bone': {
+            'label': 'Masa Ósea (Esqueleto)',
+            'value': round(bone_kg, 2) if bone_kg is not None else None,
+            'unit': 'kg',
+            'secondary_text': f'{bone_mass_percentage:.1f}% del peso corporal' if bone_mass_percentage is not None else 'Soporte estructural',
+            'delta': trends['bone_mass_kg']['delta_last'],
+            'delta_direction': _delta_direction(trends['bone_mass_kg']['delta_last'], lower_is_better=False),
+            **bone_eval,
+        },
+        'visceral': {
+            'label': 'Grasa Visceral',
+            'value': round(visceral_lvl, 1) if visceral_lvl is not None else None,
+            'unit': 'niv.',
+            'secondary_text': 'Escala metabólica 1–59',
+            'delta': trends['visceral_fat_level']['delta_last'],
+            'delta_direction': _delta_direction(trends['visceral_fat_level']['delta_last'], lower_is_better=True),
+            **visceral_eval,
+        },
+    }
+
+    has_data = any(
+        v is not None for v in (weight_kg, fat_pct, lean_pct, water_pct, bone_kg, visceral_lvl)
+    )
+
+    return {
+        'has_data': has_data,
+        'logs_count': len(logs),
+        'recorded_params_count': recorded_params_count,
+        'data_completeness_pct': data_completeness_pct,
+        'overall_score': overall_score,
+        'overall_label': overall_label,
+        'overall_color': overall_color,
+        'health_score': health_score,
+        'health_label': health_label,
+        'health_color': health_color,
+        'fitness_score': fitness_score,
+        'fitness_label': fitness_label,
+        'fitness_color': fitness_color,
+        'snapshot': {
+            'weight_kg': round(weight_kg, 2) if weight_kg is not None else None,
+            'height_cm': round(height_cm, 1) if height_cm is not None else None,
+            'bmi': bmi,
+            'bmi_label': _classify_bmi(bmi),
+            'fat_percentage': round(fat_pct, 2) if fat_pct is not None else None,
+            'fat_mass_kg': fat_mass_kg,
+            'lean_mass_percentage': round(lean_pct, 2) if lean_pct is not None else None,
+            'lean_mass_kg': lean_mass_kg,
+            'ffmi': ffmi,
+            'ffmi_normalized': ffmi_normalized,
+            'ffmi_label': _classify_ffmi(ffmi),
+            'water_percentage': round(water_pct, 2) if water_pct is not None else None,
+            'water_liters': water_liters,
+            'lean_hydration_ratio': lean_hydration_ratio,
+            'bone_mass_kg': round(bone_kg, 2) if bone_kg is not None else None,
+            'bone_mass_percentage': bone_mass_percentage,
+            'visceral_fat_level': round(visceral_lvl, 1) if visceral_lvl is not None else None,
+            'muscle_to_fat_ratio': muscle_to_fat_ratio,
+            'muscle_to_bone_ratio': muscle_to_bone_ratio,
+            'relative_strength_per_lean_kg': relative_strength_per_lean_kg,
+        },
+        'status_cards': status_cards,
+        'trends': trends,
+        'series': series,
+        'alerts': alerts,
     }
 

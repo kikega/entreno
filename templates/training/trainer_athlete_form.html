@@ -207,9 +207,12 @@
                 </div>
             </div>
 
-            <!-- Sección Composición Corporal -->
+            <!-- Sección Composición Corporal y Bioimpedancia -->
             <div class="space-y-4 pt-4 border-t border-slate-200">
-                <h3 class="text-xs font-headline font-bold text-slate-400 uppercase tracking-wider">Composición Física Actual</h3>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-xs font-headline font-bold text-slate-400 uppercase tracking-wider">Composición Corporal y Bioimpedancia</h3>
+                    <span class="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">Báscula BIA</span>
+                </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
@@ -225,11 +228,31 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                         <label for="{{ form.fat_percentage.id_for_label }}" class="block text-xs font-headline font-bold text-slate-600 mb-1">Porcentaje de Grasa (%)</label>
+                        <p class="text-[11px] text-slate-400 mb-1">Rango atlético habitual: 8% – 18%.</p>
                         {{ form.fat_percentage }}
                     </div>
                     <div>
                         <label for="{{ form.lean_mass_percentage.id_for_label }}" class="block text-xs font-headline font-bold text-slate-600 mb-1">Porcentaje de Masa Magra (%)</label>
+                        <p class="text-[11px] text-slate-400 mb-1">Masa muscular y libre de grasa (% del peso).</p>
                         {{ form.lean_mass_percentage }}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                    <div>
+                        <label for="{{ form.water_percentage.id_for_label }}" class="block text-xs font-headline font-bold text-slate-600 mb-1">Agua Corporal (%)</label>
+                        <p class="text-[11px] text-slate-400 mb-1">Óptimo: 50% – 65%.</p>
+                        {{ form.water_percentage }}
+                    </div>
+                    <div>
+                        <label for="{{ form.bone_mass_kg.id_for_label }}" class="block text-xs font-headline font-bold text-slate-600 mb-1">Masa Ósea / Esqueleto (kg)</label>
+                        <p class="text-[11px] text-slate-400 mb-1">Peso del esqueleto en kg (ej. 2.8 – 3.8).</p>
+                        {{ form.bone_mass_kg }}
+                    </div>
+                    <div>
+                        <label for="{{ form.visceral_fat_level.id_for_label }}" class="block text-xs font-headline font-bold text-slate-600 mb-1">Nivel Grasa Visceral</label>
+                        <p class="text-[11px] text-slate-400 mb-1">Escala 1–59 (1–9 óptimo · ≥13 elevado).</p>
+                        {{ form.visceral_fat_level }}
                     </div>
                 </div>
             </div>
